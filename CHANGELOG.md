@@ -6,6 +6,9 @@ All notable changes to this project are documented here. This project follows [S
 
 ### Tooling
 - Removed `publishConfig.tag: "next"` from package.json: some npm versions apply it, so `npm publish` of 2.0.0 went to `next` instead of `latest` (fixed with `npm dist-tag add rn-smart-tour@2.0.0 latest`). The publish check now refuses to run while `publishConfig.tag` is set; prereleases are published with `npm publish --tag next`.
+- Fixed tests that timed out on a busy machine: the first rendering test of each file also paid for loading React Native's lazily required modules (slow on a cold cache, slower with `--coverage`). `jest.setup.js` now loads them before any test starts. Before: 7 of 114 tests timed out in each of 3 parallel cold-cache coverage runs; after: all pass.
+- CI runs the tests with coverage. Coverage is collected from every source file and must stay at or above 90% statements, 85% branches, 90% functions and 93% lines.
+- `coverage/` is git-ignored.
 
 ## 2.0.0 — 2026-10-21
 
