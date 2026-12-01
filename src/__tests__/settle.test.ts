@@ -124,3 +124,64 @@ it('stops checking when the tour ends', async () => {
   await advance(2000);
   expect(mtp.view.measureInWindow.mock.calls.length).toBe(measures);
 });
+
+describe('while a step is shown', () => {
+  it('follows a target its scroll container moved long after the step appeared, without scrolling', async () => {
+    const mtp = movable(ROW);
+    const menu = { scrollTo: jest.fn(), getNativeScrollRef: () => null };
+    engine.registerTarget('mtp', {
+      ...mtp.handle,
+      scrollable: { ref: { current: menu }, horizontal: false },
+    });
+    engine.startTour('t');
+    await advance(3000); // shown, settle checks long done
+
+    // The user drags on the row the step lets them tap: the menu scrolls 18pt.
+    mtp.where.rect = { ...ROW, y: ROW.y - 18 };
+    await advance(1000);
+
+    expect(engine.getState().presented?.rect).toEqual({ ...ROW, y: ROW.y - 18 });
+    expect(menu.scrollTo).not.toHaveBeenCalled(); // never fights the user's scroll
+    expect(events.filter(e => e.type === 'step_shown')).toHaveLength(1);
+  });
+
+  it('keeps following for as long as the step is shown', async () => {
+    const mtp = movable(ROW);
+    engine.registerTarget('mtp', mtp.handle);
+    engine.startTour('t');
+    await advance(500);
+    for (const y of [600, 640, 520]) {
+      mtp.where.rect = { ...ROW, y };
+      await advance(10000);
+      expect(engine.getState().presented?.rect?.y).toBe(y);
+    }
+  });
+
+  it('changes nothing while the target stays put', async () => {
+    const mtp = movable(ROW);
+    engine.registerTarget('mtp', mtp.handle);
+    engine.startTour('t');
+    await advance(500);
+    const shown = engine.getState().presented;
+    await advance(10000);
+    expect(engine.getState().presented).toBe(shown);
+  });
+
+  it('stops watching when the tour is paused or ends', async () => {
+    const mtp = movable(ROW);
+    engine.registerTarget('mtp', mtp.handle);
+    engine.startTour('t');
+    await advance(500);
+    engine.pauseTour();
+    let measures = mtp.view.measureInWindow.mock.calls.length;
+    await advance(3000);
+    expect(mtp.view.measureInWindow.mock.calls.length).toBe(measures);
+
+    engine.resumeTour();
+    await advance(500);
+    engine.stopTour();
+    measures = mtp.view.measureInWindow.mock.calls.length;
+    await advance(3000);
+    expect(mtp.view.measureInWindow.mock.calls.length).toBe(measures);
+  });
+});

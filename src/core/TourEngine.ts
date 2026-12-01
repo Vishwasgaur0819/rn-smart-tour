@@ -10,7 +10,7 @@ import type {
 } from '../types';
 import { createStore } from './store';
 import type { Store } from './store';
-import { delay, isSameRect, measureStable, nextFrame, scrollIntoView } from './measure';
+import { delay, isSameRect, measureInWindow, measureStable, nextFrame, scrollIntoView } from './measure';
 
 /** A `TourScope`: its targets only count while it (and every parent scope) is ready. */
 export interface ScopeHandle {
@@ -143,6 +143,13 @@ const REMEASURE_DEBOUNCE_MS = 50;
  * inset applied once a drawer has slid in, a header growing, an image loading.
  */
 const SETTLE_CHECKS_MS = [250, 600, 1200];
+/**
+ * While a step is shown, its target's position is checked this often (one native
+ * measure). A scroll container around the target can move it at any time without a
+ * layout event on it — e.g. the user drags on an element a step lets them use — and
+ * the highlight follows. Nothing is scrolled and nothing re-renders unless it moved.
+ */
+const WATCH_INTERVAL_MS = 500;
 
 const cancelTimer = (timer: ReturnType<typeof setTimeout> | undefined) => {
   if (timer !== undefined) clearTimeout(timer);
@@ -200,6 +207,9 @@ export class TourEngine {
   private retryTimer?: ReturnType<typeof setTimeout>;
   private remeasureTimer?: ReturnType<typeof setTimeout>;
   private settleTimers: Array<ReturnType<typeof setTimeout>> = [];
+  private watchTimer?: ReturnType<typeof setInterval>;
+  /** A follow measurement is in progress (so checks don't pile up while it runs). */
+  private following = false;
   private autoStartTimer?: ReturnType<typeof setTimeout>;
 
   constructor(options: TourEngineOptions) {
@@ -686,7 +696,45 @@ export class TourEngine {
     );
   }
 
+  /** Checks the shown target's position every WATCH_INTERVAL_MS (see there). */
+  private startWatch(token: number) {
+    if (this.watchTimer !== undefined) clearInterval(this.watchTimer);
+    this.watchTimer = setInterval(() => this.checkPosition(token), WATCH_INTERVAL_MS);
+  }
+
+  private async checkPosition(token: number) {
+    if (this.following || token !== this.stepToken || !this.isCurrentStepPresented()) return;
+    const targetId = this.currentStep()?.targetId;
+    const handle = targetId ? this.resolveTarget(targetId) : null;
+    const shown = this.getState().presented?.rect;
+    if (!handle || !shown) return;
+
+    this.following = true;
+    try {
+      const now = await measureInWindow(handle.ref.current);
+      if (!now || isSameRect(now, shown) || token !== this.stepToken) return;
+      // It moved: wait for it to hold still (e.g. a scroll to finish), then follow.
+      const rect = await measureStable(handle.ref.current, { isCancelled: () => token !== this.stepToken });
+      const { presented } = this.getState();
+      if (
+        !rect ||
+        token !== this.stepToken ||
+        !presented ||
+        !this.isCurrentStepPresented() ||
+        this.resolveTarget(targetId!) !== handle ||
+        (presented.rect && isSameRect(presented.rect, rect))
+      ) {
+        return;
+      }
+      this.store.setState({ presented: { ...presented, rect } });
+    } finally {
+      this.following = false;
+    }
+  }
+
   private clearStepTimers() {
+    if (this.watchTimer !== undefined) clearInterval(this.watchTimer);
+    this.watchTimer = undefined;
     this.settleTimers.forEach(cancelTimer);
     this.settleTimers = [];
     cancelTimer(this.missingTimer);
@@ -822,7 +870,10 @@ export class TourEngine {
     const appeared = !this.isCurrentStepPresented();
     this.store.setState({ presented: { tourId, stepIndex, rect, hostId } });
     this.trackStepShown(token);
-    if (appeared) this.scheduleSettleChecks(token);
+    if (appeared) {
+      this.scheduleSettleChecks(token);
+      this.startWatch(token);
+    }
   }
 
   /**

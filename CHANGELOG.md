@@ -4,8 +4,11 @@ All notable changes to this project are documented here. This project follows [S
 
 ## 2.1.0-rc.1 — 2026-12-01
 
+Fixes from device testing in a production app (iPad 9th generation, iOS 27, React Native 0.85, New Architecture).
+
 ### Fixed
-- A highlight could stay where its target was when something above the target moved it right after the step appeared, without a layout event on the target itself. Seen in a React Navigation drawer on iPad: the drawer's safe-area inset (react-native-safe-area-context `SafeAreaView`) was applied after the drawer had slid in, moving the menu down 24pt and leaving the highlight half a row too high. The shown target is now measured again 250 ms, 600 ms and 1.2 s after it appears (and after it comes back); the highlight follows if it moved, and nothing re-renders if it didn't.
+- **The highlight now follows a target that moves while its step is shown.** A scroll container around the target (or anything above it) can move it without a layout event on the target itself: e.g. on a "tap this" step the user can drag on the highlighted row, scrolling the drawer menu under it. On iPad this left the highlight half a row (18pt) off the "MTP" drawer item. While a step is shown, the target's position is now checked every 500 ms (one native measure); if it moved, the highlight follows once it holds still. Nothing is scrolled (it never fights the user) and nothing re-renders when it hasn't moved. Checked on device: an 18pt menu scroll is followed within 1 s.
+- **The highlight now corrects itself when the target was measured just before it finished moving.** A spring animation can creep the last 1–2pt so slowly that it reads as still: a drawer item was measured 2pt off while the drawer finished sliding in (and an MTP-screen button while the drawer slid out), and stayed off. The shown target is now measured again 250 ms, 600 ms and 1.2 s after it appears (and after it comes back). Checked on device: corrected by 400 ms.
 
 ## 2.1.0-rc.0 — 2026-12-01
 
