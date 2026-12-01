@@ -1,5 +1,6 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Animated,
   BackHandler,
   View,
@@ -12,7 +13,7 @@ import {
 import type { LayoutChangeEvent, ModalProps } from 'react-native';
 import type { PresentedStep, TourEngineState } from '../core/TourEngine';
 import type { Tour, TourTooltipProps } from '../types';
-import { TourOverlayConfigContext } from './context';
+import { TourAccessibilityContext, TourOverlayConfigContext } from './context';
 import { useTourEngine, useTourState } from './hooks';
 import { placeTooltip } from './placement';
 
@@ -64,7 +65,33 @@ export interface TourOverlayProps {
   renderResumeChip?: (props: ResumeChipProps) => React.ReactNode;
   /** Color of the ring around an element the user should tap (`advanceOn: 'press'`). Default: white. */
   highlightColor?: string;
+  /**
+   * What screen readers (VoiceOver, TalkBack) say when a step appears, e.g. to translate
+   * it. Receives the same props as the card. Return null to say nothing. Default:
+   * `defaultStepAnnouncement` ("Title. Description. Step 2 of 5.").
+   */
+  getStepAnnouncement?: (props: TourTooltipProps) => string | null;
 }
+
+/** The built-in card's hint for steps the user completes on the element itself. */
+const actionHint = ({ step, isActionStep, isInteractive }: TourTooltipProps): string | null =>
+  step.advanceOn === 'press' && isActionStep
+    ? 'Tap the highlighted item to continue.'
+    : isInteractive && !isActionStep
+    ? 'Use the highlighted item, then tap Next.'
+    : null;
+
+/** What screen readers say for a step by default: title, description, hint and position. */
+export const defaultStepAnnouncement = (props: TourTooltipProps): string =>
+  [
+    props.step.title,
+    props.step.description,
+    actionHint(props),
+    props.stepCount > 1 ? `Step ${props.stepIndex + 1} of ${props.stepCount}` : null,
+  ]
+    .filter(Boolean)
+    .map(part => (/[.!?]$/.test(part!) ? part : `${part}.`))
+    .join(' ');
 
 /** What a custom resume chip (`renderResumeChip`) receives. */
 export interface ResumeChipProps {
@@ -132,9 +159,11 @@ const OverlayContent = ({
   supportedOrientations = ALL_ORIENTATIONS,
   presentation = 'root',
   highlightColor = DEFAULT_HIGHLIGHT_COLOR,
+  getStepAnnouncement = defaultStepAnnouncement,
   hostId,
 }: TourOverlayProps & { presented: PresentedStep; isSettled: boolean; hostId?: string }) => {
   const engine = useTourEngine();
+  const { screenReaderEnabled, reduceMotion } = useContext(TourAccessibilityContext);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   // A host draws in the popup it sits in, like the root layer draws over the app.
   const isHost = !!hostId;
@@ -157,8 +186,12 @@ const OverlayContent = ({
   const isPositioned = origin !== null;
   useEffect(() => {
     if (!isPositioned) return;
+    if (reduceMotion) {
+      opacity.setValue(1);
+      return;
+    }
     Animated.timing(opacity, { toValue: 1, duration: FADE_IN_MS, useNativeDriver: true }).start();
-  }, [opacity, isPositioned]);
+  }, [opacity, isPositioned, reduceMotion]);
 
   // The root layer has no Modal onRequestClose: the Android back button dismisses the tour, like "Skip".
   // (Inside a host, the popup's own Modal handles the back button: the popup closes, and the step
@@ -175,6 +208,14 @@ const OverlayContent = ({
     });
     return () => subscription.remove();
   }, [engine, isRoot, isHost, shownTourId, shownStepIndex]);
+
+  // Screen readers: say each step once it is in place (not again on re-measures). The text
+  // comes from this render's card props, set below.
+  const announcement = useRef<string | null>(null);
+  useEffect(() => {
+    if (!screenReaderEnabled || !isSettled || !announcement.current) return;
+    AccessibilityInfo.announceForAccessibility(announcement.current);
+  }, [screenReaderEnabled, isSettled, shownTourId, shownStepIndex]);
 
   const activeTour = engine.getTour(presented.tourId);
   const step = activeTour?.steps[presented.stepIndex];
@@ -210,6 +251,12 @@ const OverlayContent = ({
     },
     skip: () => engine.stopTour(true, 'user'),
   };
+  try {
+    announcement.current = screenReaderEnabled ? getStepAnnouncement(tooltipProps) : null;
+  } catch (e) {
+    console.error('[rn-smart-tour] getStepAnnouncement failed', e);
+    announcement.current = null;
+  }
 
   const backdrop = [styles.backdrop, { backgroundColor: backdropColor }];
   const rect = presented.rect && {
@@ -353,57 +400,54 @@ const TooltipPosition = ({
 };
 
 /** The built-in card. Pass `renderTooltip` to replace it. */
-export const DefaultTooltip = ({
-  tour,
-  step,
-  stepIndex,
-  stepCount,
-  isFirstStep,
-  isLastStep,
-  isActionStep,
-  isInteractive,
-  next,
-  prev,
-  skip,
-}: TourTooltipProps) => (
-  <View style={styles.card}>
-    <Text style={styles.title}>{step.title}</Text>
-    <Text style={styles.description}>{step.description}</Text>
-    {step.advanceOn === 'press' && isActionStep ? (
-      <Text style={styles.actionHint}>Tap the highlighted item to continue.</Text>
-    ) : isInteractive && !isActionStep ? (
-      <Text style={styles.actionHint}>Use the highlighted item, then tap Next.</Text>
-    ) : null}
-
-    {/* Step indicator */}
-    {stepCount > 1 && (
-      <Text style={styles.stepIndicator}>
-        {stepIndex + 1} / {stepCount}
+export const DefaultTooltip = (props: TourTooltipProps) => {
+  const { tour, step, stepIndex, stepCount, isFirstStep, isLastStep, isActionStep, next, prev, skip } = props;
+  const hint = actionHint(props);
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title} accessibilityRole="header">
+        {step.title}
       </Text>
-    )}
+      <Text style={styles.description}>{step.description}</Text>
+      {hint ? <Text style={styles.actionHint}>{hint}</Text> : null}
 
-    <View style={styles.actions}>
-      {(!isLastStep || isActionStep) && (
-        <TouchableOpacity onPress={skip} style={styles.actionBtn}>
-          <Text style={styles.actionText}>{tour.kind === 'walkthrough' ? 'Exit' : 'Skip'}</Text>
-        </TouchableOpacity>
+      {/* Step indicator */}
+      {stepCount > 1 && (
+        <Text style={styles.stepIndicator} accessibilityLabel={`Step ${stepIndex + 1} of ${stepCount}`}>
+          {stepIndex + 1} / {stepCount}
+        </Text>
       )}
 
-      {!isFirstStep && (
-        <TouchableOpacity onPress={prev} style={styles.actionBtn}>
-          <Text style={styles.actionText}>Back</Text>
-        </TouchableOpacity>
-      )}
+      <View style={styles.actions}>
+        {(!isLastStep || isActionStep) && (
+          <TouchableOpacity
+            onPress={skip}
+            accessibilityRole="button"
+            accessibilityHint={tour.kind === 'walkthrough' ? 'Ends this guide' : 'Ends the tour'}
+            style={styles.actionBtn}>
+            <Text style={styles.actionText}>{tour.kind === 'walkthrough' ? 'Exit' : 'Skip'}</Text>
+          </TouchableOpacity>
+        )}
 
-      {/* An action step moves on when the user does the action, not with a button. */}
-      {!isActionStep && (
-        <TouchableOpacity onPress={next} style={[styles.actionBtn, styles.primaryBtn]}>
-          <Text style={[styles.actionText, styles.primaryText]}>{isLastStep ? 'Finish' : 'Next'}</Text>
-        </TouchableOpacity>
-      )}
+        {!isFirstStep && (
+          <TouchableOpacity onPress={prev} accessibilityRole="button" style={styles.actionBtn}>
+            <Text style={styles.actionText}>Back</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* An action step moves on when the user does the action, not with a button. */}
+        {!isActionStep && (
+          <TouchableOpacity
+            onPress={next}
+            accessibilityRole="button"
+            style={[styles.actionBtn, styles.primaryBtn]}>
+            <Text style={[styles.actionText, styles.primaryText]}>{isLastStep ? 'Finish' : 'Next'}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
     </View>
-  </View>
-);
+  );
+};
 
 /** The built-in resume chip. Pass `renderResumeChip` to replace it. */
 export const DefaultResumeChip = ({ tour, resume, dismiss }: ResumeChipProps) => (
@@ -417,6 +461,7 @@ export const DefaultResumeChip = ({ tour, resume, dismiss }: ResumeChipProps) =>
       onPress={dismiss}
       accessibilityRole="button"
       accessibilityLabel="Dismiss"
+      accessibilityHint={`Ends ${tour.title ?? 'the tour'}`}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       style={styles.chipDismiss}>
       <Text style={styles.chipText}>✕</Text>

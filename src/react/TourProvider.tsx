@@ -4,7 +4,8 @@ import { isTourEngine } from '../core/controller';
 import type { TourController } from '../core/controller';
 import { TourEngine } from '../core/TourEngine';
 import type { StorageAdapter, Tour, TourContext, TourEvent } from '../types';
-import { TourEngineContext, TourOverlayConfigContext } from './context';
+import { useReduceMotionEnabled, useScreenReaderEnabled } from './accessibility';
+import { TourAccessibilityContext, TourEngineContext, TourOverlayConfigContext } from './context';
 import { TourOverlay } from './TourOverlay';
 import type { TourOverlayProps } from './TourOverlay';
 
@@ -72,6 +73,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({
   presentation,
   renderResumeChip,
   highlightColor,
+  getStepAnnouncement,
   context,
   onStartBlocked,
   onEvent,
@@ -101,6 +103,17 @@ export const TourProvider: React.FC<TourProviderProps> = ({
     if (userId !== undefined) engine.setUserId(userId);
   }, [engine, userId]);
 
+  // Less motion: targets are scrolled into view without animating (the overlay doesn't fade either).
+  const reduceMotion = useReduceMotionEnabled();
+  const screenReaderEnabled = useScreenReaderEnabled();
+  useLayoutEffect(() => {
+    engine.setOptions({ reduceMotion });
+  }, [engine, reduceMotion]);
+  const accessibility = useMemo(
+    () => ({ screenReaderEnabled, reduceMotion }),
+    [screenReaderEnabled, reduceMotion],
+  );
+
   useEffect(() => {
     engine.loadStorage();
     return () => engine.dispose();
@@ -128,6 +141,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({
       presentation,
       renderResumeChip,
       highlightColor,
+      getStepAnnouncement,
     }),
     [
       renderTooltip,
@@ -137,14 +151,17 @@ export const TourProvider: React.FC<TourProviderProps> = ({
       presentation,
       renderResumeChip,
       highlightColor,
+      getStepAnnouncement,
     ],
   );
 
   return (
     <TourEngineContext.Provider value={engine}>
       <TourOverlayConfigContext.Provider value={overlayConfig}>
-        {children}
-        <TourOverlay />
+        <TourAccessibilityContext.Provider value={accessibility}>
+          {children}
+          <TourOverlay />
+        </TourAccessibilityContext.Provider>
       </TourOverlayConfigContext.Provider>
     </TourEngineContext.Provider>
   );

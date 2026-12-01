@@ -359,6 +359,23 @@ Every event has `type`, `eventId` (unique: drop duplicates when a batch is uploa
 
 ---
 
+### 13. Accessibility
+Works with VoiceOver and TalkBack and the system "reduce motion" setting, with nothing to set up:
+
+- **Each step is announced** when it appears (once per step, not again when it is re-measured): title, description, what to do on an action step, and "Step 2 of 5". This also covers custom cards. To translate or change it, pass `getStepAnnouncement`; return `null` to say nothing for a step:
+
+  ```tsx
+  <TourProvider
+    tours={TOURS}
+    getStepAnnouncement={({ step, stepIndex, stepCount }) =>
+      t('tour.announcement', { title: step.title, text: step.description, n: stepIndex + 1, total: stepCount })
+    }>
+  ```
+
+  `defaultStepAnnouncement(props)` is the built-in text, if you only want to add to it.
+- On iOS, VoiceOver stays inside the overlay while a step is shown. The built-in card marks its title as a heading and its buttons as buttons, and reads the position as "Step 2 of 5".
+- **Reduce motion** (iOS Reduce Motion, Android "Remove animations"): the overlay appears without fading in, and targets are scrolled into view without animating.
+
 ## 🧠 Technical Architecture
 
 <details>
@@ -416,6 +433,7 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 | `onEvent` | `(event: TourEvent) => void` | — | Analytics: every start, step shown, completion, exit (and why), block, pause, resume and missing target. See [Analytics](#12-analytics-optional). |
 | `renderResumeChip` | `(props: ResumeChipProps) => ReactNode` | built-in chip | Draws the "Resume" chip shown while a tour is paused (`tour`, `resume`, `dismiss`). |
 | `highlightColor` | `string` | `'#FFFFFF'` | Ring around an element the user should tap. |
+| `getStepAnnouncement` | `(props: TourTooltipProps) => string \| null` | `defaultStepAnnouncement` | What screen readers say when a step appears. See [Accessibility](#13-accessibility). |
 
 ### Tour Configuration
 | Property | Type | Description |

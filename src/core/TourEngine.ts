@@ -10,7 +10,7 @@ import type {
 } from '../types';
 import { createStore } from './store';
 import type { Store } from './store';
-import { delay, isSameRect, measureStable, scrollIntoView } from './measure';
+import { delay, isSameRect, measureStable, nextFrame, scrollIntoView } from './measure';
 
 /** A `TourScope`: its targets only count while it (and every parent scope) is ready. */
 export interface ScopeHandle {
@@ -76,6 +76,8 @@ export interface TourEngineOptions {
   /** Whose seen tours to load and save; null/undefined: one set for the device. */
   userId?: string | null;
   missingTargetTimeoutMs?: number;
+  /** The user asked for less motion (system setting): scroll targets into view without animating. */
+  reduceMotion?: boolean;
   autoStartDelayMs?: number;
   /** App state for `canStart` and step `when`. */
   context?: TourContext;
@@ -155,6 +157,7 @@ export class TourEngine {
   private missingTargetTimeoutMs: number;
   private autoStartDelayMs: number;
   private context: TourContext;
+  private reduceMotion = false;
   private onStartBlocked?: (tour: Tour, reason: string) => void;
   private onEvent?: (event: TourEvent) => void;
 
@@ -199,6 +202,7 @@ export class TourEngine {
     this.missingTargetTimeoutMs = options.missingTargetTimeoutMs ?? DEFAULT_MISSING_TARGET_TIMEOUT_MS;
     this.autoStartDelayMs = options.autoStartDelayMs ?? DEFAULT_AUTO_START_DELAY_MS;
     this.context = options.context ?? {};
+    this.reduceMotion = options.reduceMotion ?? false;
     this.onStartBlocked = options.onStartBlocked;
     this.onEvent = options.onEvent;
     this.store = createStore<TourEngineState>({
@@ -232,6 +236,7 @@ export class TourEngine {
     if (options.missingTargetTimeoutMs !== undefined)
       this.missingTargetTimeoutMs = options.missingTargetTimeoutMs;
     if (options.autoStartDelayMs !== undefined) this.autoStartDelayMs = options.autoStartDelayMs;
+    if (options.reduceMotion !== undefined) this.reduceMotion = options.reduceMotion;
     if (options.context !== undefined) this.context = options.context;
     if ('onStartBlocked' in options) this.onStartBlocked = options.onStartBlocked;
     if ('onEvent' in options) this.onEvent = options.onEvent;
@@ -756,12 +761,14 @@ export class TourEngine {
     for (let scrollable = handle.scrollable; scrollable; scrollable = scrollable.parent ?? null) {
       const scrolled = await scrollIntoView(ref, scrollable.ref.current, {
         horizontal: scrollable.horizontal,
+        animated: !this.reduceMotion,
       });
       if (cancelled()) return;
       if (scrolled) {
         // Don't leave the previous step's overlay up while the content scrolls under it.
         if (!this.isCurrentStepPresented()) this.store.setState({ presented: null });
-        await delay(SCROLL_SETTLE_MS);
+        // An instant scroll only needs a frame to lay out; measureStable then waits for it to hold still.
+        await (this.reduceMotion ? nextFrame() : delay(SCROLL_SETTLE_MS));
         if (cancelled()) return;
       }
     }
@@ -823,7 +830,7 @@ export class TourEngine {
       return;
     }
     try {
-      listRef.scrollToIndex({ index: request.index, animated: true, viewPosition: 0.5 });
+      listRef.scrollToIndex({ index: request.index, animated: !this.reduceMotion, viewPosition: 0.5 });
     } catch (e) {
       // FlatList throws for an item it hasn't measured unless it has getItemLayout or
       // onScrollToIndexFailed (see `scrollToIndexFailedHandler`).

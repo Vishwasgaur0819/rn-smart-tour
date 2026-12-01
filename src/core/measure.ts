@@ -97,7 +97,11 @@ function resolveScrollView(ref: any): any {
 export async function scrollIntoView(
   target: any,
   scrollRef: any,
-  { horizontal = false, padding = 16 }: { horizontal?: boolean; padding?: number } = {},
+  {
+    horizontal = false,
+    padding = 16,
+    animated = true,
+  }: { horizontal?: boolean; padding?: number; animated?: boolean } = {},
 ): Promise<boolean> {
   const scrollView = resolveScrollView(scrollRef);
   if (!scrollView) return false;
@@ -124,6 +128,6 @@ export async function scrollIntoView(
     0,
     size > viewportSize - padding * 2 ? contentStart - padding : contentStart - (viewportSize - size) / 2,
   );
-  scrollView.scrollTo(horizontal ? { x: offset, animated: true } : { y: offset, animated: true });
+  scrollView.scrollTo(horizontal ? { x: offset, animated } : { y: offset, animated });
   return true;
 }

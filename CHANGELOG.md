@@ -13,6 +13,10 @@ All notable changes to this project are documented here. This project follows [S
 - **Scroll containers inside each other**: a target in a horizontal row inside a vertical page (each wrapped in `TourScrollable` / `TourScrollView`) is scrolled into view in both, innermost first, each after the previous scroll has settled. Before, only the nearest container scrolled.
 - **Items that aren't rendered yet**: `scrollToIndex: { list, index }` on a step and `name` on `TourScrollable`. If the step's target isn't rendered, the named list is scrolled to the item once per step (after `beforeEnter`, once the list's screen is ready), then the step finds it as usual. `scrollToIndexFailedHandler(listRef)` for a FlatList without `getItemLayout`.
 
+- **Screen readers**: each step is announced when it appears (VoiceOver and TalkBack), once per step: title, description, the action hint and "Step 2 of 5". Works with custom cards. `getStepAnnouncement` changes or translates it (null: say nothing); `defaultStepAnnouncement` is exported.
+- **Reduce motion**: with the system setting on, the overlay doesn't fade in and targets are scrolled into view without animating (`reduceMotion` engine option, set by the provider).
+- Built-in card: the title is a heading, Skip / Back / Next / Finish are buttons, the position reads "Step 2 of 5", and the resume chip's ✕ has a hint naming the tour. Existing accessibility labels are unchanged, so end-to-end tests that find them keep working.
+
 ### Fixed
 - **Android back button**: the tour now takes it ahead of back handlers a screen added during the tour (Android asks the newest listener first, and the tour's was added once, when the first step was shown). Before, a screen opened by a step's `beforeEnter` could take the press and leave the tour drawn over a changed screen.
 - A target inside a `TourOverlayHost` popup no longer uses the screen's scroll container when the popup's JSX sits inside it.
@@ -23,6 +27,8 @@ All notable changes to this project are documented here. This project follows [S
 ### Tooling
 - Removed `publishConfig.tag: "next"` from package.json: some npm versions apply it, so `npm publish` of 2.0.0 went to `next` instead of `latest` (fixed with `npm dist-tag add rn-smart-tour@2.0.0 latest`). The publish check now refuses to run while `publishConfig.tag` is set; prereleases are published with `npm publish --tag next`.
 - Fixed tests that timed out on a busy machine: the first rendering test of each file also paid React Native's one-off start-up cost (lazy modules and view internals set up on first render; slow on a cold cache, slower with `--coverage`): about 1.5 s on an idle machine, past the 15 s timeout on a busy one. `jest.setup.js` (`setupFilesAfterEnv`) now renders a throwaway tree in a `beforeAll` with its own timeout, so first tests take about 0.15 s. The test timeout is now 30 s (tests use fake timers, so this only affects how soon a hung test is reported). Checked with 3 parallel cold-cache coverage runs: before, 7–8 tests timed out in each; after, all 148 pass and the slowest test takes 7.4 s.
+- Render guarantees are tested: a whole tour (start, measuring, re-measuring, steps, pause, resume, finish) commits nothing in the app's subtree, the library's `TourScope` / `TourTarget` included (React `Profiler`); `useTour` doesn't re-render on re-measures; an accessibility setting change doesn't re-render the app.
+- The example app has Dashboard and Customers screens (a horizontal KPI row inside a scrolling page, a 200-row list whose item isn't rendered yet) and a User A / User B switch.
 - CI runs the tests with coverage. Coverage is collected from every source file and must stay at or above 90% statements, 85% branches, 90% functions and 93% lines.
 - `coverage/` is git-ignored.
 
