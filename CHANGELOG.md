@@ -10,6 +10,12 @@ All notable changes to this project are documented here. This project follows [S
 - **`eventId`** on every analytics event, for dropping duplicates when a batch is uploaded again.
 - **`DrawerTourScope`** (`rn-smart-tour/react-navigation`): drawer content targets count only once the drawer has finished opening (`permanent` for a drawer that is always shown). Uses the drawer's own transition events, no new dependencies.
 - **`useStartTourAfterDrawerClose`** (`rn-smart-tour/react-navigation`): starts a tour once the drawer has finished closing (with a fallback for a drawer that reports no close), e.g. for an "App Tour" item in the menu.
+- **Scroll containers inside each other**: a target in a horizontal row inside a vertical page (each wrapped in `TourScrollable` / `TourScrollView`) is scrolled into view in both, innermost first, each after the previous scroll has settled. Before, only the nearest container scrolled.
+- **Items that aren't rendered yet**: `scrollToIndex: { list, index }` on a step and `name` on `TourScrollable`. If the step's target isn't rendered, the named list is scrolled to the item once per step (after `beforeEnter`, once the list's screen is ready), then the step finds it as usual. `scrollToIndexFailedHandler(listRef)` for a FlatList without `getItemLayout`.
+
+### Fixed
+- **Android back button**: the tour now takes it ahead of back handlers a screen added during the tour (Android asks the newest listener first, and the tour's was added once, when the first step was shown). Before, a screen opened by a step's `beforeEnter` could take the press and leave the tour drawn over a changed screen.
+- A target inside a `TourOverlayHost` popup no longer uses the screen's scroll container when the popup's JSX sits inside it.
 
 ### Changed
 - Seen tours are stored as `true` or, for a tour with a `version`, the version seen. 2.0 reads both as seen, so going back to 2.0 shows nothing again.

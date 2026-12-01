@@ -161,7 +161,12 @@ const OverlayContent = ({
   }, [opacity, isPositioned]);
 
   // The root layer has no Modal onRequestClose: the Android back button dismisses the tour, like "Skip".
-  // (Inside a host, the popup's own Modal handles the back button.)
+  // (Inside a host, the popup's own Modal handles the back button: the popup closes, and the step
+  // reacts to its target going away like any other missing target.)
+  // Android asks the most recently added listener first, so subscribe again on every step: a
+  // screen that added its own listener meanwhile (e.g. it mounted in a step's beforeEnter) can't
+  // take the press and leave the tour drawn over a screen that changed.
+  const { tourId: shownTourId, stepIndex: shownStepIndex } = presented;
   useEffect(() => {
     if (!isRoot || isHost) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -169,7 +174,7 @@ const OverlayContent = ({
       return true;
     });
     return () => subscription.remove();
-  }, [engine, isRoot, isHost]);
+  }, [engine, isRoot, isHost, shownTourId, shownStepIndex]);
 
   const activeTour = engine.getTour(presented.tourId);
   const step = activeTour?.steps[presented.stepIndex];

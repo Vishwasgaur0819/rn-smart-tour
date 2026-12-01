@@ -1,6 +1,6 @@
 import React, { useContext, useState } from 'react';
 import type { HostHandle } from '../core/TourEngine';
-import { TourEngineContext, TourHostContext } from './context';
+import { TourEngineContext, TourHostContext, TourScrollableContext } from './context';
 import { TourOverlay } from './TourOverlay';
 
 let nextHostId = 0;
@@ -32,7 +32,9 @@ export const TourOverlayHost: React.FC<TourOverlayHostProps> = ({ children }) =>
 
   return (
     <TourHostContext.Provider value={host}>
-      {children}
+      {/* A popup is drawn over the screen, not inside its scroll containers, even when its
+          JSX sits inside one: targets in it must not scroll the screen behind. */}
+      <TourScrollableContext.Provider value={null}>{children}</TourScrollableContext.Provider>
       {engine ? <TourOverlay hostId={host.id} /> : null}
     </TourHostContext.Provider>
   );

@@ -1,20 +1,27 @@
-import React, { forwardRef, useCallback, useMemo, useRef } from 'react';
+import React, { forwardRef, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { ScrollView } from 'react-native';
 import type { ScrollViewProps } from 'react-native';
 import type { ScrollableHandle } from '../core/TourEngine';
-import { TourScrollableContext } from './context';
+import { TourEngineContext, TourScopeContext, TourScrollableContext } from './context';
 
 export interface TourScrollableProps {
   /** Ref to the scroll container: a ScrollView, FlatList or SectionList. */
   scrollRef: React.RefObject<any>;
   /** Set for a horizontal list. */
   horizontal?: boolean;
+  /**
+   * Name for steps with `scrollToIndex: { list: name, index }`: the list is scrolled to
+   * an item that isn't rendered yet. Only needed for that.
+   */
+  name?: string;
   children?: React.ReactNode;
 }
 
 /**
  * Lets tours scroll targets inside a scroll container into view. Wrap the list
- * (its items are descendants, so they find it):
+ * (its items are descendants, so they find it). Scroll containers inside each other
+ * (a horizontal row in a vertical page) are scrolled innermost first when each is
+ * wrapped:
  *
  * ```tsx
  * const listRef = useRef<FlatList>(null);
@@ -26,11 +33,61 @@ export interface TourScrollableProps {
 export const TourScrollable: React.FC<TourScrollableProps> = ({
   scrollRef,
   horizontal = false,
+  name,
   children,
 }) => {
-  const handle = useMemo<ScrollableHandle>(() => ({ ref: scrollRef, horizontal }), [scrollRef, horizontal]);
+  const engine = useContext(TourEngineContext);
+  const parent = useContext(TourScrollableContext);
+  const scope = useContext(TourScopeContext);
+  const handle = useMemo<ScrollableHandle>(
+    () => ({ ref: scrollRef, horizontal, parent, scope }),
+    [scrollRef, horizontal, parent, scope],
+  );
+
+  useEffect(() => {
+    if (!engine || !name) return;
+    return engine.registerList(name, handle);
+  }, [engine, name, handle]);
+
   return <TourScrollableContext.Provider value={handle}>{children}</TourScrollableContext.Provider>;
 };
+
+/** What FlatList / SectionList pass to `onScrollToIndexFailed`. */
+export interface ScrollToIndexFailedInfo {
+  index: number;
+  highestMeasuredFrameIndex: number;
+  averageItemLength: number;
+}
+
+/** Retries per item before giving up (each retry lands closer, as more items get measured). */
+const SCROLL_TO_INDEX_MAX_RETRIES = 5;
+const SCROLL_TO_INDEX_RETRY_MS = 50;
+
+/**
+ * `onScrollToIndexFailed` for a FlatList / SectionList without `getItemLayout`, so
+ * `scrollToIndex` steps (and your own `scrollToIndex` calls) reach items that haven't
+ * been rendered yet: jumps near the item using the average item size, then tries again.
+ *
+ * ```tsx
+ * <FlatList ref={listRef} onScrollToIndexFailed={scrollToIndexFailedHandler(listRef)} … />
+ * ```
+ */
+export function scrollToIndexFailedHandler(
+  listRef: React.RefObject<any>,
+): (info: ScrollToIndexFailedInfo) => void {
+  let retries = 0;
+  let lastIndex = -1;
+  return info => {
+    retries = info.index === lastIndex ? retries + 1 : 0;
+    lastIndex = info.index;
+    if (retries >= SCROLL_TO_INDEX_MAX_RETRIES) return;
+    listRef.current?.scrollToOffset?.({ offset: info.averageItemLength * info.index, animated: false });
+    setTimeout(
+      () => listRef.current?.scrollToIndex?.({ index: info.index, animated: true, viewPosition: 0.5 }),
+      SCROLL_TO_INDEX_RETRY_MS,
+    );
+  };
+}
 
 /** A ScrollView that tours can scroll. A `ref` is forwarded to the inner ScrollView. */
 export const TourScrollView = forwardRef<ScrollView, ScrollViewProps>((props, forwardedRef) => {

@@ -18,10 +18,14 @@ export interface ScopeHandle {
   parent: ScopeHandle | null;
 }
 
-/** The nearest scroll container of a target, used to scroll it into view. */
+/** A scroll container registered with `TourScrollable`, used to scroll targets into view. */
 export interface ScrollableHandle {
   ref: { current: any };
   horizontal: boolean;
+  /** The scroll container this one sits in (e.g. a vertical page around a horizontal row). */
+  parent?: ScrollableHandle | null;
+  /** The `TourScope` it is in: a list on a screen in the background is never scrolled. */
+  scope?: ScopeHandle | null;
 }
 
 /** A `TourOverlayHost` (e.g. inside an app popup): steps on its targets are drawn there. */
@@ -160,6 +164,10 @@ export class TourEngine {
   private shownToken = -1;
 
   private targets = new Map<string, TargetHandle[]>();
+  /** Lists registered with `TourScrollable name`, for steps with `scrollToIndex`. */
+  private lists = new Map<string, ScrollableHandle[]>();
+  /** The step token whose `scrollToIndex` was done (once per step). */
+  private indexScrolledToken = -1;
   /** Not auto-started again until the next launch (or resetTour); startTour still works. */
   private stoppedThisSession = new Set<string>();
   /** Work requested before storage finished loading; run in order once it has. */
@@ -374,6 +382,22 @@ export class TourEngine {
     };
   }
 
+  /** Registers a named list (`TourScrollable name`); returns its unregister function. */
+  registerList(name: string, handle: ScrollableHandle): () => void {
+    const list = this.lists.get(name) ?? [];
+    list.push(handle);
+    this.lists.set(name, list);
+    this.scrollToIndexIfNeeded();
+
+    return () => {
+      const current = this.lists.get(name);
+      if (!current) return;
+      const index = current.indexOf(handle);
+      if (index >= 0) current.splice(index, 1);
+      if (current.length === 0) this.lists.delete(name);
+    };
+  }
+
   /** A TourScope became ready or stopped being ready. */
   notifyScopeChanged() {
     this.onTargetsChanged(null);
@@ -436,6 +460,9 @@ export class TourEngine {
       // The shown target went away (unmounted, or its screen lost focus): hide and wait for it.
       this.store.setState({ presented: null });
       this.armMissingTimer(this.stepToken, step);
+    } else {
+      // e.g. the list's screen became ready: the item may need scrolling to.
+      this.scrollToIndexIfNeeded();
     }
   }
 
@@ -718,13 +745,17 @@ export class TourEngine {
     if (!handle) {
       // Hide the previous step while waiting; a registration or scope change calls reveal again.
       this.store.setState({ presented: null });
+      this.scrollToIndexIfNeeded();
       return;
     }
 
     const ref = handle.ref.current;
-    if (handle.scrollable) {
-      const scrolled = await scrollIntoView(ref, handle.scrollable.ref.current, {
-        horizontal: handle.scrollable.horizontal,
+    // Every scroll container the target sits in, innermost first (e.g. a horizontal row,
+    // then the vertical page around it). Each waits for the previous scroll to settle,
+    // since it decides from where the target is on screen.
+    for (let scrollable = handle.scrollable; scrollable; scrollable = scrollable.parent ?? null) {
+      const scrolled = await scrollIntoView(ref, scrollable.ref.current, {
+        horizontal: scrollable.horizontal,
       });
       if (cancelled()) return;
       if (scrolled) {
@@ -760,6 +791,50 @@ export class TourEngine {
     }
     this.store.setState({ presented: { tourId, stepIndex, rect, hostId } });
     this.trackStepShown(token);
+  }
+
+  /**
+   * For a step with `scrollToIndex` whose target isn't rendered: scrolls the named list
+   * to the item, once per step, so it renders (its TourTarget then registers and the
+   * step reveals it). Waits for beforeEnter and for the list to be on a ready screen.
+   */
+  private scrollToIndexIfNeeded() {
+    const token = this.stepToken;
+    const step = this.currentStep();
+    const request = step?.scrollToIndex;
+    if (!request || !step?.targetId || this.getState().paused) return;
+    if (token !== this.enteredToken || token === this.indexScrolledToken) return;
+    if (this.resolveTarget(step.targetId)) return;
+
+    const ready = (this.lists.get(request.list) ?? []).filter(
+      h => h.ref.current && isScopeReady(h.scope ?? null),
+    );
+    const listRef = ready[ready.length - 1]?.ref.current;
+    if (!listRef) return; // registering the list (or its screen becoming ready) calls this again
+
+    this.indexScrolledToken = token;
+    if (typeof listRef.scrollToIndex !== 'function') {
+      if (__DEV__) {
+        console.warn(
+          `[rn-smart-tour] scrollToIndex: the list "${request.list}" has no scrollToIndex ` +
+            '(use a FlatList, SectionList or FlashList ref).',
+        );
+      }
+      return;
+    }
+    try {
+      listRef.scrollToIndex({ index: request.index, animated: true, viewPosition: 0.5 });
+    } catch (e) {
+      // FlatList throws for an item it hasn't measured unless it has getItemLayout or
+      // onScrollToIndexFailed (see `scrollToIndexFailedHandler`).
+      if (__DEV__) {
+        console.warn(
+          `[rn-smart-tour] scrollToIndex to item ${request.index} of "${request.list}" failed. ` +
+            'Give the list getItemLayout, or onScrollToIndexFailed={scrollToIndexFailedHandler(listRef)}.',
+          e,
+        );
+      }
+    }
   }
 
   private finish(markAsSeen: boolean, outcome: 'completed' | TourExitReason) {

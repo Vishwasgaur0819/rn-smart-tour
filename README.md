@@ -148,7 +148,32 @@ const listRef = useRef<FlatList>(null);
 </TourScrollable>
 ```
 
-A target in a virtualized list can only be scrolled to once its row has rendered.
+**Lists inside lists.** Wrap each scroll container (e.g. a horizontal row of cards inside a vertical page). The tour scrolls the innermost one first, then each one around it, so the target ends up on screen:
+
+```tsx
+<TourScrollView>
+  <TourScrollable scrollRef={cardsRef} horizontal>
+    <FlatList ref={cardsRef} horizontal … />
+  </TourScrollable>
+</TourScrollView>
+```
+
+**Items that aren't rendered yet.** A `FlatList` only renders the items near the screen. To point a step at an item further down, name the list and give the step the item's index: if the item isn't rendered when the step starts, the list is scrolled to it first.
+
+```tsx
+<TourScrollable scrollRef={listRef} name="customers">
+  <FlatList
+    ref={listRef}
+    onScrollToIndexFailed={scrollToIndexFailedHandler(listRef)} // only without getItemLayout
+    …
+  />
+</TourScrollable>
+
+// in the tour
+{ targetId: 'customer-40', title: '…', description: '…', scrollToIndex: { list: 'customers', index: 40 } }
+```
+
+A `FlatList` without `getItemLayout` can't jump straight to an item it hasn't measured; `scrollToIndexFailedHandler` (exported by the library) jumps close using the average item size and tries again. FlashList needs neither.
 
 ### 6. Tours Across Screens (Optional)
 `beforeEnter` runs before a step looks for its target, e.g. to open the screen it's on. The step then waits for the target to appear on the focused screen.
@@ -362,7 +387,7 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 <details>
 <summary><b>Tour Lifecycle Rules</b></summary>
 
-- **Skip**, **Finish** and the **Android back button** end the tour and mark it as seen.
+- **Skip**, **Finish** and the **Android back button** end the tour and mark it as seen. The tour takes the back button only while a step is shown (otherwise it goes to the app as usual), ahead of the app's own back handlers, including ones a screen added during the tour. For a step inside an app popup, back goes to the popup (its `onRequestClose`): the popup closes, and the step's target is then missing as usual: a walkthrough pauses with the Resume chip, a tour ends unseen.
 - If a step's target is not on screen within `missingTargetTimeoutMs` (default **3000ms**, or the step's `targetTimeoutMs`), the tour ends **without** being marked as seen, moves to the next step with `onMissingTarget: 'skip'`, or pauses with a Resume chip with `onMissingTarget: 'pause'` (the default for walkthroughs). A warning is logged in development.
 - If the target of the step being shown disappears (unmounts, or its screen loses focus), the step is hidden until it comes back, within the same timeout.
 - While moving to the next step, the current one stays on screen until the next target is measured, and extra taps on **Next** are ignored.
@@ -416,6 +441,7 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 | `when` | `(context) => boolean` | — | Show the step only when this returns true. |
 | `onMissingTarget` | `'end' \| 'skip' \| 'pause'` | `'end'` (`'pause'` for walkthroughs) | What happens if the target isn't found in time. |
 | `targetTimeoutMs` | `number` | provider's | Per-step override of `missingTargetTimeoutMs`. |
+| `scrollToIndex` | `{ list, index }` | — | The target is item `index` of the list named `list` (`TourScrollable name`): if it isn't rendered, the list is scrolled to it first. |
 
 ### TourTarget
 | Property | Type | Description |
@@ -441,7 +467,7 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 ### TourScrollable / TourScrollView
 | Component | Props | Description |
 |:---|:---|:---|
-| `TourScrollable` | `scrollRef`, `horizontal?` | Lets tours scroll targets inside the referenced `ScrollView` / `FlatList` / `SectionList`. |
+| `TourScrollable` | `scrollRef`, `horizontal?`, `name?` | Lets tours scroll targets inside the referenced `ScrollView` / `FlatList` / `SectionList`. Nested ones are scrolled innermost first. `name` is for steps with `scrollToIndex`. |
 | `TourScrollView` | `ScrollViewProps` | A `ScrollView` already wrapped in `TourScrollable`. A `ref` is forwarded. |
 
 ### `useTour()` Hook
@@ -479,9 +505,9 @@ Behaviour changes:
 
 ## ⚠️ Known Limitations
 
-- **Nested lists**: only a target's nearest scroll container is scrolled. A target in a horizontal row inside a vertical list is brought into view sideways, but the outer list doesn't scroll to the row.
-- **Sliding elements**: a target moved by a transform animation (a drawer or sheet sliding in) is measured once it holds still for 3 frames, or after 600 ms. Put such targets in a `TourScope` that becomes active once the animation has finished (e.g. a drawer's progress reaching 1).
-- **Virtualized lists**: `FlatList` items that aren't rendered yet can't be highlighted.
+- **Scroll containers must be wrapped**: only containers wrapped in `TourScrollable` / `TourScrollView` are scrolled.
+- **Sliding elements**: a target moved by a transform animation (a sheet sliding in) is measured once it holds still for 3 frames, or after 600 ms. Put such targets in a `TourScope` that becomes active once the animation has finished. For a React Navigation drawer, use `DrawerTourScope`.
+- **Items that aren't rendered yet**: reachable with a step's `scrollToIndex` when you know the item's index; otherwise only once the item has rendered.
 
 ---
 

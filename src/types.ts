@@ -48,6 +48,13 @@ export interface TourStep {
   onMissingTarget?: 'end' | 'skip' | 'pause';
   /** Overrides the provider's `missingTargetTimeoutMs` for this step. */
   targetTimeoutMs?: number;
+  /**
+   * The target is an item of a long list that only renders what is near the screen
+   * (FlatList, SectionList, FlashList…). If the target isn't rendered when the step
+   * starts, the list wrapped in `<TourScrollable name={list}>` is scrolled to `index`
+   * (once per step) so the item renders, and the step then finds it as usual.
+   */
+  scrollToIndex?: { list: string; index: number };
 }
 
 export interface Tour {
