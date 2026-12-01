@@ -10,7 +10,15 @@ import type {
 } from '../types';
 import { createStore } from './store';
 import type { Store } from './store';
-import { delay, isSameRect, measureInWindow, measureStable, nextFrame, scrollIntoView } from './measure';
+import {
+  delay,
+  isOnScreen,
+  isSameRect,
+  measureInWindow,
+  measureStable,
+  nextFrame,
+  scrollIntoView,
+} from './measure';
 
 /** A `TourScope`: its targets only count while it (and every parent scope) is ready. */
 export interface ScopeHandle {
@@ -604,14 +612,31 @@ export class TourEngine {
    * from the first step if none is.
    */
   resumeTour = () => {
+    this.resume().catch(e => console.error('[rn-smart-tour] resume failed', e));
+  };
+
+  /** Changes on every resume, so only the latest one applies. */
+  private resumeRun = 0;
+
+  /**
+   * Continues a paused tour from the latest step (up to the one it paused on) whose
+   * target is on screen now — registered in an active scope *and* inside the window —
+   * so the user is guided back from wherever they went; from the first step if none is.
+   */
+  private async resume() {
     const { tourId, stepIndex, paused } = this.getState();
     const tour = tourId ? this.tours[tourId] : undefined;
     if (!tour || !paused) return;
+    const run = ++this.resumeRun;
 
     let resumeAt: number | null = null;
     for (let i = stepIndex; i >= 0 && resumeAt === null; i--) {
       const targetId = tour.steps[i].targetId;
-      if (targetId && this.isShown(tour, i) && this.resolveTarget(targetId)) resumeAt = i;
+      const handle = targetId && this.isShown(tour, i) ? this.resolveTarget(targetId) : null;
+      if (!handle) continue;
+      const rect = await measureInWindow(handle.ref.current);
+      if (run !== this.resumeRun || this.getState().tourId !== tourId || !this.getState().paused) return;
+      if (rect && isOnScreen(rect)) resumeAt = i;
     }
     resumeAt = resumeAt ?? this.findShownStep(tour, 0, 1);
     if (resumeAt === null) {
@@ -621,6 +646,20 @@ export class TourEngine {
     this.store.setState({ stepIndex: resumeAt, paused: false, presented: null });
     this.track(tourId!, { type: 'tour_resumed', stepIndex: resumeAt });
     this.enterStep();
+  }
+
+  /**
+   * Whether `prevStep` would show something now: there is a previous shown step, and
+   * its target (if any) is registered in an active scope. For the card's Back button.
+   */
+  canGoBack = (): boolean => {
+    const { tourId, stepIndex } = this.getState();
+    const tour = tourId ? this.tours[tourId] : undefined;
+    if (!tour) return false;
+    const previous = this.findShownStep(tour, stepIndex - 1, -1);
+    if (previous === null) return false;
+    const targetId = tour.steps[previous].targetId;
+    return !targetId || !!this.resolveTarget(targetId);
   };
 
   /** Whether the step's `when` lets it show (a throwing `when` counts as shown). */
@@ -713,6 +752,12 @@ export class TourEngine {
     try {
       const now = await measureInWindow(handle.ref.current);
       if (!now || isSameRect(now, shown) || token !== this.stepToken) return;
+      if (!isOnScreen(now)) {
+        // Gone off screen (e.g. its drawer closed): look for it again (scrolls it
+        // back into view if it is in a scroll container, else waits for it).
+        this.reveal();
+        return;
+      }
       // It moved: wait for it to hold still (e.g. a scroll to finish), then follow.
       const rect = await measureStable(handle.ref.current, { isCancelled: () => token !== this.stepToken });
       const { presented } = this.getState();
@@ -849,7 +894,13 @@ export class TourEngine {
 
     // Not measurable yet, or its scope stopped being ready while measuring (e.g. a screen
     // transition started): try again shortly. The missing-target timer bounds the wait.
-    if (!rect || this.resolveTarget(step.targetId) !== handle) {
+    // Entirely outside the window (e.g. in a drawer that hasn't slid in, or has slid
+    // away): not on screen yet, so not shown. Retried like an unmeasurable target.
+    if (!rect || !isOnScreen(rect) || this.resolveTarget(step.targetId) !== handle) {
+      if (rect && !isOnScreen(rect) && this.isCurrentStepPresented()) {
+        this.store.setState({ presented: null });
+        this.armMissingTimer(token, step);
+      }
       this.retryTimer = setTimeout(() => this.reveal(), MEASURE_RETRY_MS);
       return;
     }

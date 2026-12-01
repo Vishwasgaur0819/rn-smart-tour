@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.1.0-rc.2 — 2026-12-01
+
+Fixes from device testing in a production app (iPad 9th generation, iOS 27, React Native 0.85, React Navigation 7). Found: in a "How do I…?" walkthrough, Back on a step whose previous step was on another screen paused it, and Resume then highlighted a drawer item that was off screen (x = −309): everything dimmed, the card in a corner.
+
+### Fixed
+- **`DrawerTourScope` no longer depends on drawer transition events.** React Navigation 7's drawer emits `transitionStart` / `transitionEnd` to its own key, which no listener receives, so the scope never heard the drawer open or close and stayed "open" for good (the drawer content is first built while it opens). It now reads open / closed from the drawer state on each render, and accepts `open` (e.g. from `useDrawerStatus()`). `navigation` is optional.
+- **`useStartTourAfterDrawerClose` no longer depends on those events** (it only ever worked through its 600 ms fallback). It waits until the drawer state says closed, then `slideMs` (default 450; the slide measured 446 ms on device), or 2 s if it never says closed. `fallbackMs` is replaced by `slideMs`.
+- **A target counts only when it is on screen**: registered in an active scope *and* at least partly inside the window — the "element is visible" rule digital adoption tools use. A step waits while its target is entirely off screen (e.g. a drawer still sliding in); a shown step whose target leaves the screen hides until it is back; and **Resume** continues from the latest step whose target is actually on screen. On device, Resume now continues at "Open the menu" instead of the closed drawer's item.
+
+### Added
+- `canGoBack` on `TourTooltipProps` (and `canGoBack()` on the engine): going back would work — the previous step's element is available now. The built-in card shows Back only then, so Back can't send the user to a step on another screen or in a closed drawer. Custom cards should use it instead of `!isFirstStep` for Back.
+
+### Changed
+- `resumeTour` measures the candidate steps' targets first, so it applies a moment later (asynchronously).
+
 ## 2.1.0-rc.1 — 2026-12-01
 
 Fixes from device testing in a production app (iPad 9th generation, iOS 27, React Native 0.85, New Architecture).

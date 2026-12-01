@@ -108,6 +108,12 @@ export interface TourTooltipProps {
   isFirstStep: boolean;
   isLastStep: boolean;
   /**
+   * Going back would work: there is a previous step and its element (if it has one)
+   * is available now. False e.g. when the previous step is on another screen or in a
+   * closed drawer — `prev` would then leave the user waiting. Show Back only when true.
+   */
+  canGoBack: boolean;
+  /**
    * The step moves on by itself (the user taps the highlighted element, or the app
    * reports an event): don't show a Next button, tell the user what to do instead.
    */

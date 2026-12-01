@@ -239,6 +239,7 @@ const OverlayContent = ({
     stepCount,
     isFirstStep: shownIndex === 0,
     isLastStep: shownIndex === stepCount - 1,
+    canGoBack: shownIndex > 0 && engine.canGoBack(),
     isActionStep,
     isInteractive: tapsThrough && advanceOn !== 'press',
     isCentered: !presented.rect,
@@ -401,7 +402,7 @@ const TooltipPosition = ({
 
 /** The built-in card. Pass `renderTooltip` to replace it. */
 export const DefaultTooltip = (props: TourTooltipProps) => {
-  const { tour, step, stepIndex, stepCount, isFirstStep, isLastStep, isActionStep, next, prev, skip } = props;
+  const { tour, step, stepIndex, stepCount, canGoBack, isLastStep, isActionStep, next, prev, skip } = props;
   const hint = actionHint(props);
   return (
     <View style={styles.card}>
@@ -429,7 +430,7 @@ export const DefaultTooltip = (props: TourTooltipProps) => {
           </TouchableOpacity>
         )}
 
-        {!isFirstStep && (
+        {canGoBack && (
           <TouchableOpacity onPress={prev} accessibilityRole="button" style={styles.actionBtn}>
             <Text style={styles.actionText}>Back</Text>
           </TouchableOpacity>

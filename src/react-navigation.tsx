@@ -83,20 +83,27 @@ export const NavigationTourScope: React.FC<NavigationTourScopeProps> = ({ childr
 
 // ---------------------------------------------------------------- drawer
 
-/** A drawer that starts sliding but never reports the end (e.g. an interrupted swipe) counts as at rest after this. */
-const DRAWER_TRANSITION_END_FALLBACK_MS = 1000;
-/** `useStartTourAfterDrawerClose`: start anyway if the drawer reports no close (already closed, permanent drawer). */
-const DRAWER_CLOSE_FALLBACK_MS = 600;
+/**
+ * `useStartTourAfterDrawerClose`: once the drawer state says closed, wait this long
+ * (ms) for its slide to finish before starting the tour.
+ */
+const DRAWER_CLOSE_SLIDE_MS = 450;
+/** `useStartTourAfterDrawerClose`: start anyway after this long if the state never says closed. */
+const DRAWER_CLOSE_TIMEOUT_MS = 2000;
+const DRAWER_STATE_POLL_MS = 50;
 
-type DrawerTransitionEvent = { data?: { closing?: boolean } };
-
-/** The parts of a drawer navigator's `navigation` used here (the `navigation` prop of `drawerContent`). */
+/**
+ * The part of a drawer navigator's `navigation` used here: the `navigation` prop of
+ * `drawerContent`, whose `getState()` is the drawer's own state.
+ *
+ * Note: React Navigation's drawer emits its `transitionStart` / `transitionEnd` events to
+ * its own key, which no listener receives (React Navigation 7), so nothing here relies
+ * on them — open / closed comes from the drawer state.
+ */
 export interface DrawerNavigationLike {
-  addListener: (
-    event: 'transitionStart' | 'transitionEnd',
-    callback: (event: DrawerTransitionEvent) => void,
-  ) => () => void;
   getState?: () => unknown;
+  /** No longer used (see above); kept so existing `navigation` objects still type-check. */
+  addListener?: (...args: any[]) => unknown;
 }
 
 /** Same rule as React Navigation's `getDrawerStatusFromState`, without depending on the drawer package. */
@@ -113,23 +120,31 @@ const isDrawerOpenInState = (state: unknown): boolean => {
 };
 
 export interface DrawerTourScopeProps {
-  /** The `navigation` prop your `drawerContent` receives. */
-  navigation: DrawerNavigationLike;
+  /** The `navigation` prop your `drawerContent` receives (its state says whether the drawer is open). */
+  navigation?: DrawerNavigationLike;
+  /**
+   * Whether the drawer is open, if you already know it — e.g.
+   * `useDrawerStatus() === 'open'` from `@react-navigation/drawer`. Overrides `navigation`.
+   */
+  open?: boolean;
   /**
    * The drawer is always shown (`drawerType: 'permanent'`, e.g. on a wide tablet):
-   * it never slides, so its targets always count.
+   * its targets always count.
    */
   permanent?: boolean;
   children?: React.ReactNode;
 }
 
 /**
- * A TourScope for drawer content (React Navigation drawer v6/v7): active only once
- * the drawer has finished sliding open, inactive again as soon as it starts to close.
+ * A TourScope for drawer content (React Navigation drawer v6/v7): active while the
+ * drawer is open, inactive as soon as it is told to close.
  *
- * Drawer content stays mounted while the drawer is closed, off-screen and still. Without
- * this, a step could measure a drawer item there, before or during the slide (a transform,
- * which doesn't trigger a re-measure).
+ * Drawer content stays mounted while the drawer is closed (off screen). This keeps a
+ * tour from using its items then. While the drawer slides, the tour waits for an item
+ * to be on screen and to hold still before showing it, and follows it if it moves.
+ *
+ * Open / closed is read from the drawer state each time the drawer content renders
+ * (it re-renders on every drawer state change).
  *
  * ```tsx
  * <Drawer.Navigator drawerContent={props => (
@@ -141,52 +156,26 @@ export interface DrawerTourScopeProps {
  */
 export const DrawerTourScope: React.FC<DrawerTourScopeProps> = ({
   navigation,
+  open,
   permanent = false,
   children,
 }) => {
-  const [isOpen, setOpen] = useState(() => isDrawerOpenInState(navigation.getState?.()));
-  const [isOpening, setOpening] = useState(false);
-
-  useEffect(() => {
-    const unsubscribeStart = navigation.addListener('transitionStart', event => {
-      setOpen(false); // moving, either way
-      setOpening(!event?.data?.closing);
-    });
-    const unsubscribeEnd = navigation.addListener('transitionEnd', event => {
-      setOpening(false);
-      setOpen(!event?.data?.closing);
-    });
-    return () => {
-      unsubscribeStart();
-      unsubscribeEnd();
-    };
-  }, [navigation]);
-
-  // An opening slide that never reports its end: trust the navigation state.
-  useEffect(() => {
-    if (!isOpening) return;
-    const fallback = setTimeout(() => {
-      setOpening(false);
-      setOpen(isDrawerOpenInState(navigation.getState?.()));
-    }, DRAWER_TRANSITION_END_FALLBACK_MS);
-    return () => clearTimeout(fallback);
-  }, [isOpening, navigation]);
-
+  const isOpen = open ?? isDrawerOpenInState(navigation?.getState?.());
   return <TourScope active={permanent || isOpen}>{children}</TourScope>;
 };
 
 export interface StartTourAfterDrawerCloseOptions {
   /**
-   * Start anyway after this long (ms) if the drawer reports no close: it was already
-   * closed, or it is permanent and never slides. Default: 600.
+   * Once the drawer state says closed, wait this long (ms) for the slide to finish.
+   * Default: 450.
    */
-  fallbackMs?: number;
+  slideMs?: number;
 }
 
 /**
- * Starts a tour once the drawer has finished closing, so the tour's dimmed overlay
- * never covers the drawer sliding away (e.g. an "App Tour" item in the drawer).
- * Call the returned function, then close the drawer or navigate:
+ * Starts a tour once the drawer has closed, so the tour's dimmed overlay doesn't cover
+ * the drawer sliding away (e.g. an "App Tour" item in the menu). Call the returned
+ * function, then close the drawer or navigate:
  *
  * ```tsx
  * const startAfterClose = useStartTourAfterDrawerClose(props.navigation);
@@ -196,12 +185,13 @@ export interface StartTourAfterDrawerCloseOptions {
  * };
  * ```
  *
- * Calling it again replaces the pending start; it is cancelled on unmount. The tour
- * itself still waits for its targets (e.g. a `NavigationTourScope` screen at rest).
+ * It waits for the drawer state to say closed (or 2 s), then `slideMs`. Calling it again
+ * replaces the pending start; it is cancelled on unmount. The tour itself still waits
+ * for its targets (e.g. a `NavigationTourScope` screen at rest).
  */
 export function useStartTourAfterDrawerClose(
   navigation: DrawerNavigationLike,
-  { fallbackMs = DRAWER_CLOSE_FALLBACK_MS }: StartTourAfterDrawerCloseOptions = {},
+  { slideMs = DRAWER_CLOSE_SLIDE_MS }: StartTourAfterDrawerCloseOptions = {},
 ): (tourId: string, options?: StartTourOptions) => void {
   const engine = useTourEngine();
   const cancelPending = useRef<(() => void) | undefined>(undefined);
@@ -212,24 +202,28 @@ export function useStartTourAfterDrawerClose(
     (tourId: string, options?: StartTourOptions) => {
       cancelPending.current?.();
 
-      let unsubscribe: (() => void) | undefined;
-      let fallback: ReturnType<typeof setTimeout> | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const startedAt = Date.now();
       const cancel = () => {
-        if (fallback !== undefined) clearTimeout(fallback);
-        unsubscribe?.();
+        if (timer !== undefined) clearTimeout(timer);
         cancelPending.current = undefined;
       };
       const start = () => {
         cancel();
         engine.startTour(tourId, options);
       };
-
-      unsubscribe = navigation.addListener('transitionEnd', event => {
-        if (event?.data?.closing) start();
-      });
-      fallback = setTimeout(start, fallbackMs);
+      const waitForClosed = () => {
+        const closed = !isDrawerOpenInState(navigation.getState?.());
+        if (closed || Date.now() - startedAt >= DRAWER_CLOSE_TIMEOUT_MS) {
+          timer = setTimeout(start, closed ? slideMs : 0);
+        } else {
+          timer = setTimeout(waitForClosed, DRAWER_STATE_POLL_MS);
+        }
+      };
+      // The caller closes the drawer right after this call: look from the next tick.
+      timer = setTimeout(waitForClosed, 0);
       cancelPending.current = cancel;
     },
-    [engine, navigation, fallbackMs],
+    [engine, navigation, slideMs],
   );
 }

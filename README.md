@@ -106,7 +106,7 @@ const OrdersScreen = () => (
 
 Not using React Navigation? `TourScope` does the same with an `active` prop you control: `<TourScope active={isVisible}>`.
 
-**Drawer.** Drawer content stays mounted, off-screen, while the drawer is closed. Wrap it in `DrawerTourScope` so its targets only count once the drawer has finished sliding open (React Navigation drawer v6/v7; no extra dependencies). For a drawer that is always shown (`drawerType: 'permanent'`), pass `permanent`.
+**Drawer.** Drawer content stays mounted, off-screen, while the drawer is closed. Wrap it in `DrawerTourScope` so its targets only count while the drawer is open (React Navigation drawer v6/v7; no extra dependencies). Open / closed comes from the drawer state, which the drawer content receives on every change; you can also pass `open` yourself, e.g. `open={useDrawerStatus() === 'open'}`. For a drawer that is always shown (`drawerType: 'permanent'`), pass `permanent`. While the drawer slides, a step waits for its item to be on screen and to hold still.
 
 ```tsx
 import { DrawerTourScope, useStartTourAfterDrawerClose } from 'rn-smart-tour/react-navigation';
@@ -238,13 +238,13 @@ Render the card with your design system and theme. It is placed beside the targe
 ```tsx
 import type { TourTooltipProps } from 'rn-smart-tour';
 
-const TourCard = ({ step, stepIndex, stepCount, isFirstStep, isLastStep, next, prev, skip }: TourTooltipProps) => (
+const TourCard = ({ step, stepIndex, stepCount, canGoBack, isLastStep, next, prev, skip }: TourTooltipProps) => (
   <Card>
     <Title>{step.title}</Title>
     <Body>{step.description}</Body>
     <Row>
       {!isLastStep && <Button title="Skip" onPress={skip} />}
-      {!isFirstStep && <Button title="Back" onPress={prev} />}
+      {canGoBack && <Button title="Back" onPress={prev} />}
       <Button title={isLastStep ? 'Done' : `Next (${stepIndex + 1}/${stepCount})`} onPress={next} />
     </Row>
   </Card>
@@ -405,6 +405,8 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 <summary><b>Tour Lifecycle Rules</b></summary>
 
 - **Skip**, **Finish** and the **Android back button** end the tour and mark it as seen. The tour takes the back button only while a step is shown (otherwise it goes to the app as usual), ahead of the app's own back handlers, including ones a screen added during the tour. For a step inside an app popup, back goes to the popup (its `onRequestClose`): the popup closes, and the step's target is then missing as usual: a walkthrough pauses with the Resume chip, a tour ends unseen.
+- A target counts as **on screen** only when it is mounted in an active scope *and* at least partly inside the window, so an element kept mounted off screen (a closed drawer, a screen slid away) is never highlighted or resumed to. A shown target that moves (a scroll, a slide) is followed; one that leaves the screen hides its step until it is back.
+- The card's **Back** is offered only when going back would work (`canGoBack`): not when the previous step's element is on another screen or in a closed drawer.
 - If a step's target is not on screen within `missingTargetTimeoutMs` (default **3000ms**, or the step's `targetTimeoutMs`), the tour ends **without** being marked as seen, moves to the next step with `onMissingTarget: 'skip'`, or pauses with a Resume chip with `onMissingTarget: 'pause'` (the default for walkthroughs). A warning is logged in development.
 - If the target of the step being shown disappears (unmounts, or its screen loses focus), the step is hidden until it comes back, within the same timeout.
 - While moving to the next step, the current one stays on screen until the next target is measured, and extra taps on **Next** are ignored.
@@ -478,9 +480,9 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 |:---|:---|:---|
 | `TourScope` | `active?: boolean` (default `true`) | Targets inside only count while `active` (and every parent scope is active). |
 | `NavigationTourScope` | — | From `rn-smart-tour/react-navigation`. Active while the screen is focused and not animating. |
-| `DrawerTourScope` | `navigation`, `permanent?` | From `rn-smart-tour/react-navigation`. For drawer content: active once the drawer has finished opening, inactive as it starts to close; always active when `permanent`. |
+| `DrawerTourScope` | `navigation?`, `open?`, `permanent?` | From `rn-smart-tour/react-navigation`. For drawer content: active while the drawer is open (from its state, or `open`), inactive as soon as it is told to close; always active when `permanent`. |
 
-`useStartTourAfterDrawerClose(navigation, { fallbackMs? })` (also from `rn-smart-tour/react-navigation`) returns `(tourId, options?) => void`: it starts the tour once the drawer has finished closing, or after `fallbackMs` (default 600) if the drawer reports no close. Call it, then close the drawer or navigate.
+`useStartTourAfterDrawerClose(navigation, { slideMs? })` (also from `rn-smart-tour/react-navigation`) returns `(tourId, options?) => void`: it starts the tour once the drawer state says closed and `slideMs` (default 450) has passed for the slide, or after 2 s if the state never says closed. Call it, then close the drawer or navigate.
 
 ### TourScrollable / TourScrollView
 | Component | Props | Description |
@@ -524,7 +526,7 @@ Behaviour changes:
 ## ⚠️ Known Limitations
 
 - **Scroll containers must be wrapped**: only containers wrapped in `TourScrollable` / `TourScrollView` are scrolled.
-- **Sliding elements**: a target moved by a transform animation (a sheet sliding in) is measured once it holds still for 3 frames, or after 600 ms. Put such targets in a `TourScope` that becomes active once the animation has finished. For a React Navigation drawer, use `DrawerTourScope`.
+- **Sliding elements**: a target moved by a transform animation (a sheet sliding in) is measured once it is on screen and holds still for 3 frames (or after 600 ms), measured again shortly after, and followed while its step is shown (checked every 500 ms). For a React Navigation drawer, use `DrawerTourScope`.
 - **Items that aren't rendered yet**: reachable with a step's `scrollToIndex` when you know the item's index; otherwise only once the item has rendered.
 
 ---

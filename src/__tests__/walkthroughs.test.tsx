@@ -238,6 +238,7 @@ describe('engine', () => {
       expect(engine.getState()).toMatchObject({ stepIndex: 3, paused: true });
 
       engine.resumeTour();
+      await advanceEngine(0); // resume measures the candidates first
       expect(engine.getState()).toMatchObject({ stepIndex: 2, paused: false });
       await advanceEngine(200);
       expect(engine.getState().presented?.stepIndex).toBe(2);

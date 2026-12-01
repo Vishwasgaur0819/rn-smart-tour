@@ -1,4 +1,4 @@
-import { findNodeHandle } from 'react-native';
+import { Dimensions, findNodeHandle } from 'react-native';
 import type { TargetMeasurement as Rect } from '../types';
 
 /** A native call that never answers (e.g. the view unmounted) resolves to null after this. */
@@ -12,6 +12,17 @@ export const isSameRect = (a: Rect, b: Rect) =>
   Math.abs(a.y - b.y) <= POSITION_THRESHOLD &&
   Math.abs(a.width - b.width) <= POSITION_THRESHOLD &&
   Math.abs(a.height - b.height) <= POSITION_THRESHOLD;
+
+/**
+ * Whether any part of `rect` (window coordinates) is inside the window. A target that
+ * is mounted and in an active scope can still be entirely off screen, e.g. in a closed
+ * drawer (kept mounted beside the screen) or a screen slid away: it doesn't count.
+ */
+export function isOnScreen(rect: Rect): boolean {
+  const { width, height } = Dimensions.get('window');
+  if (!(width > 0 && height > 0)) return true; // window size unknown: don't block
+  return rect.x + rect.width > 0 && rect.y + rect.height > 0 && rect.x < width && rect.y < height;
+}
 
 export const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
