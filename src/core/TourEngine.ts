@@ -137,6 +137,12 @@ const SCROLL_SETTLE_MS = 250;
 const MEASURE_RETRY_MS = 250;
 /** Debounce for re-measuring the shown target after layout, rotation or keyboard changes. */
 const REMEASURE_DEBOUNCE_MS = 50;
+/**
+ * After a step is shown, its target is measured again at these times (ms). Something
+ * above it can still move it without a layout event on the target itself: a safe-area
+ * inset applied once a drawer has slid in, a header growing, an image loading.
+ */
+const SETTLE_CHECKS_MS = [250, 600, 1200];
 
 const cancelTimer = (timer: ReturnType<typeof setTimeout> | undefined) => {
   if (timer !== undefined) clearTimeout(timer);
@@ -193,6 +199,7 @@ export class TourEngine {
   private missingTimer?: ReturnType<typeof setTimeout>;
   private retryTimer?: ReturnType<typeof setTimeout>;
   private remeasureTimer?: ReturnType<typeof setTimeout>;
+  private settleTimers: Array<ReturnType<typeof setTimeout>> = [];
   private autoStartTimer?: ReturnType<typeof setTimeout>;
 
   constructor(options: TourEngineOptions) {
@@ -665,7 +672,23 @@ export class TourEngine {
     return !!presented && presented.tourId === tourId && presented.stepIndex === stepIndex;
   }
 
+  /**
+   * Re-measures the shown step a few times after it appears (see SETTLE_CHECKS_MS).
+   * Scheduled when the step appears (also when its target comes back), not on
+   * re-measures, so the checks never schedule more checks.
+   */
+  private scheduleSettleChecks(token: number) {
+    this.settleTimers.forEach(cancelTimer);
+    this.settleTimers = SETTLE_CHECKS_MS.map(ms =>
+      setTimeout(() => {
+        if (token === this.stepToken) this.requestRemeasure();
+      }, ms),
+    );
+  }
+
   private clearStepTimers() {
+    this.settleTimers.forEach(cancelTimer);
+    this.settleTimers = [];
     cancelTimer(this.missingTimer);
     cancelTimer(this.retryTimer);
     cancelTimer(this.remeasureTimer);
@@ -796,8 +819,10 @@ export class TourEngine {
     ) {
       return;
     }
+    const appeared = !this.isCurrentStepPresented();
     this.store.setState({ presented: { tourId, stepIndex, rect, hostId } });
     this.trackStepShown(token);
+    if (appeared) this.scheduleSettleChecks(token);
   }
 
   /**

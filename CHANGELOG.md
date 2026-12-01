@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.1.0-rc.1 — 2026-12-01
+
+### Fixed
+- A highlight could stay where its target was when something above the target moved it right after the step appeared, without a layout event on the target itself. Seen in a React Navigation drawer on iPad: the drawer's safe-area inset (react-native-safe-area-context `SafeAreaView`) was applied after the drawer had slid in, moving the menu down 24pt and leaving the highlight half a row too high. The shown target is now measured again 250 ms, 600 ms and 1.2 s after it appears (and after it comes back); the highlight follows if it moved, and nothing re-renders if it didn't.
+
 ## 2.1.0-rc.0 — 2026-12-01
 
 Release candidate for 2.1.0, published under `next` (`npm install rn-smart-tour@next`); `latest` stays on 2.0.0. Adds what an enterprise app needs around 2.0: seen tours per user and tour versions, drawer support, nested and virtualized lists, screen reader announcements and reduce motion. No breaking changes. Checked on an iOS simulator (React Native 0.88, New Architecture) with the example's nested-scroll and long-list tour; Android, iPad and a real React Navigation drawer are to be checked before 2.1.0.
