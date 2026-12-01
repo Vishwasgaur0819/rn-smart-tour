@@ -103,8 +103,8 @@
       "<rootDir>/lib/",
       "<rootDir>/example/"
     ],
-    "testTimeout": 15000,
-    "setupFiles": [
+    "testTimeout": 30000,
+    "setupFilesAfterEnv": [
       "<rootDir>/jest.setup.js"
     ],
     "collectCoverageFrom": [

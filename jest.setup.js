@@ -1,32 +1,52 @@
 /**
- * Loads the React Native parts the library and its tests use before any test
- * starts.
+ * Pays React Native's one-off start-up cost before any test starts.
  *
- * React Native loads most exports lazily, on first access. On a cold Jest cache
- * (and slower still with --coverage), that first load means transforming a lot
- * of React Native code, and it used to happen inside the first test of each file
- * that renders, counting against that test's timeout. On a busy machine or CI
- * runner it went over 15 s and the test failed. Setup files run outside test
- * timeouts, so the cost is paid here instead.
+ * The first render in a test file is slow: React Native loads most modules lazily
+ * and sets up its view internals (Text, ScrollView, Modal, Animated, touchables)
+ * the first time they render, which means transforming a lot of code on a cold Jest
+ * cache, and more with --coverage. That cost used to land in the first rendering
+ * test of each file and count against its 15 s timeout (about 1.5 s on an idle
+ * machine, past 15 s on a busy one or a slow CI runner).
+ *
+ * This file runs after the test framework is set up (setupFilesAfterEnv), so it can
+ * render a throwaway tree in a `beforeAll` with its own, generous timeout.
  */
-const RN = require('react-native');
+const React = require('react');
+const { render } = require('@testing-library/react-native');
+const {
+  Animated,
+  AppState,
+  BackHandler,
+  Dimensions,
+  FlatList,
+  Keyboard,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
+} = require('react-native');
 
-[
-  'Animated',
-  'AppState',
-  'BackHandler',
-  'Dimensions',
-  'FlatList',
-  'Keyboard',
-  'Modal',
-  'ScrollView',
-  'StyleSheet',
-  'Text',
-  'TouchableOpacity',
-  'View',
-  'useWindowDimensions',
-].forEach(name => {
-  if (RN[name] === undefined) {
-    throw new Error(`jest.setup.js: react-native has no export "${name}"`);
-  }
-});
+// Loaded on first access, but not rendered below.
+void [AppState, BackHandler, Dimensions, Keyboard, StyleSheet, useWindowDimensions];
+
+const WARM_UP_TIMEOUT_MS = 120000;
+
+beforeAll(() => {
+  const h = React.createElement;
+  const view = render(
+    h(
+      View,
+      null,
+      h(Text, null, 'warm-up'),
+      h(TouchableOpacity, null, h(Text, null, 'button')),
+      h(ScrollView, null, h(View)),
+      h(FlatList, { data: [1], renderItem: () => h(View), keyExtractor: String }),
+      h(Animated.View, { style: { opacity: new Animated.Value(1) } }),
+      h(Modal, { visible: true, transparent: true }, h(View)),
+    ),
+  );
+  view.unmount();
+}, WARM_UP_TIMEOUT_MS);
