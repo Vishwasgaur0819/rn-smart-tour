@@ -405,7 +405,8 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 <summary><b>Tour Lifecycle Rules</b></summary>
 
 - **Skip**, **Finish** and the **Android back button** end the tour and mark it as seen. The tour takes the back button only while a step is shown (otherwise it goes to the app as usual), ahead of the app's own back handlers, including ones a screen added during the tour. For a step inside an app popup, back goes to the popup (its `onRequestClose`): the popup closes, and the step's target is then missing as usual: a walkthrough pauses with the Resume chip, a tour ends unseen.
-- A target counts as **on screen** only when it is mounted in an active scope *and* at least partly inside the window, so an element kept mounted off screen (a closed drawer, a screen slid away) is never highlighted or resumed to. A shown target that moves (a scroll, a slide) is followed; one that leaves the screen hides its step until it is back.
+- A target counts as **on screen** only when it is mounted in an active scope *and* at least partly visible: inside the window and inside every scroll container it sits in (`TourScrollable` / `TourScrollView`). The highlight covers only that visible part, so a target scrolled under a fixed header is never highlighted over the header. An element kept mounted off screen (a closed drawer, a screen slid away) is never highlighted or resumed to.
+- A shown target that moves (a scroll, a slide) is followed. One scrolled fully out of view hides its step: it comes back when the target is scrolled back; otherwise the missing-target rule applies (a walkthrough pauses, and Resume scrolls the target back into view). The tour never scrolls against the user.
 - The card's **Back** is offered only when going back would work (`canGoBack`): not when the previous step's element is on another screen or in a closed drawer.
 - If a step's target is not on screen within `missingTargetTimeoutMs` (default **3000ms**, or the step's `targetTimeoutMs`), the tour ends **without** being marked as seen, moves to the next step with `onMissingTarget: 'skip'`, or pauses with a Resume chip with `onMissingTarget: 'pause'` (the default for walkthroughs). A warning is logged in development.
 - If the target of the step being shown disappears (unmounts, or its screen loses focus), the step is hidden until it comes back, within the same timeout.
@@ -487,8 +488,8 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 ### TourScrollable / TourScrollView
 | Component | Props | Description |
 |:---|:---|:---|
-| `TourScrollable` | `scrollRef`, `horizontal?`, `name?` | Lets tours scroll targets inside the referenced `ScrollView` / `FlatList` / `SectionList`. Nested ones are scrolled innermost first. `name` is for steps with `scrollToIndex`. |
-| `TourScrollView` | `ScrollViewProps` | A `ScrollView` already wrapped in `TourScrollable`. A `ref` is forwarded. |
+| `TourScrollable` | `scrollRef`, `horizontal?`, `name?`, `visibleInsets?` | Lets tours scroll targets inside the referenced `ScrollView` / `FlatList` / `SectionList`, and clips highlights to what it shows. Nested ones are scrolled innermost first. `name` is for steps with `scrollToIndex`. `visibleInsets` (e.g. `{ bottom: 64 }`): edges the app covers, such as a fixed bar laid over the end of the list — highlights stop at it and targets are scrolled into the uncovered part. |
+| `TourScrollView` | `ScrollViewProps`, `visibleInsets?` | A `ScrollView` already wrapped in `TourScrollable`. A `ref` is forwarded. |
 
 ### `useTour()` Hook
 | Member | Description |

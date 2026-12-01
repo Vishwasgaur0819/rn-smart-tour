@@ -2,6 +2,7 @@ import React, { forwardRef, useCallback, useContext, useEffect, useMemo, useRef 
 import { ScrollView } from 'react-native';
 import type { ScrollViewProps } from 'react-native';
 import type { ScrollableHandle } from '../core/TourEngine';
+import type { VisibleInsets } from '../types';
 import { TourEngineContext, TourScopeContext, TourScrollableContext } from './context';
 
 export interface TourScrollableProps {
@@ -14,6 +15,12 @@ export interface TourScrollableProps {
    * an item that isn't rendered yet. Only needed for that.
    */
   name?: string;
+  /**
+   * Parts of the container's edges the app covers (pt), e.g. `{ bottom: 64 }` for a fixed
+   * bar laid over the end of the list. Highlights stop at it and targets are scrolled
+   * into the uncovered part.
+   */
+  visibleInsets?: VisibleInsets;
   children?: React.ReactNode;
 }
 
@@ -34,14 +41,22 @@ export const TourScrollable: React.FC<TourScrollableProps> = ({
   scrollRef,
   horizontal = false,
   name,
+  visibleInsets,
   children,
 }) => {
   const engine = useContext(TourEngineContext);
   const parent = useContext(TourScrollableContext);
   const scope = useContext(TourScopeContext);
+  const { top, bottom, left, right } = visibleInsets ?? {};
   const handle = useMemo<ScrollableHandle>(
-    () => ({ ref: scrollRef, horizontal, parent, scope }),
-    [scrollRef, horizontal, parent, scope],
+    () => ({
+      ref: scrollRef,
+      horizontal,
+      parent,
+      scope,
+      insets: top || bottom || left || right ? { top, bottom, left, right } : undefined,
+    }),
+    [scrollRef, horizontal, parent, scope, top, bottom, left, right],
   );
 
   useEffect(() => {
@@ -89,27 +104,34 @@ export function scrollToIndexFailedHandler(
   };
 }
 
+export interface TourScrollViewProps extends ScrollViewProps {
+  /** See `TourScrollable`'s `visibleInsets`. */
+  visibleInsets?: VisibleInsets;
+}
+
 /** A ScrollView that tours can scroll. A `ref` is forwarded to the inner ScrollView. */
-export const TourScrollView = forwardRef<ScrollView, ScrollViewProps>((props, forwardedRef) => {
-  const scrollRef = useRef<ScrollView | null>(null);
+export const TourScrollView = forwardRef<ScrollView, TourScrollViewProps>(
+  ({ visibleInsets, ...props }, forwardedRef) => {
+    const scrollRef = useRef<ScrollView | null>(null);
 
-  const setRef = useCallback(
-    (node: ScrollView | null) => {
-      scrollRef.current = node;
-      if (typeof forwardedRef === 'function') {
-        forwardedRef(node);
-      } else if (forwardedRef) {
-        forwardedRef.current = node;
-      }
-    },
-    [forwardedRef],
-  );
+    const setRef = useCallback(
+      (node: ScrollView | null) => {
+        scrollRef.current = node;
+        if (typeof forwardedRef === 'function') {
+          forwardedRef(node);
+        } else if (forwardedRef) {
+          forwardedRef.current = node;
+        }
+      },
+      [forwardedRef],
+    );
 
-  return (
-    <TourScrollable scrollRef={scrollRef} horizontal={!!props.horizontal}>
-      <ScrollView {...props} ref={setRef} />
-    </TourScrollable>
-  );
-});
+    return (
+      <TourScrollable scrollRef={scrollRef} horizontal={!!props.horizontal} visibleInsets={visibleInsets}>
+        <ScrollView {...props} ref={setRef} />
+      </TourScrollable>
+    );
+  },
+);
 
 TourScrollView.displayName = 'TourScrollView';

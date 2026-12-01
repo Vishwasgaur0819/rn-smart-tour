@@ -7,17 +7,20 @@ import type {
   TourEvent,
   TourExitReason,
   TourStep,
+  VisibleInsets,
 } from '../types';
 import { createStore } from './store';
 import type { Store } from './store';
 import {
   delay,
-  isOnScreen,
+  intersect,
   isSameRect,
   measureInWindow,
   measureStable,
+  measureViewport,
   nextFrame,
   scrollIntoView,
+  windowRect,
 } from './measure';
 
 /** A `TourScope`: its targets only count while it (and every parent scope) is ready. */
@@ -34,6 +37,8 @@ export interface ScrollableHandle {
   parent?: ScrollableHandle | null;
   /** The `TourScope` it is in: a list on a screen in the background is never scrolled. */
   scope?: ScopeHandle | null;
+  /** Parts of its edges the app covers (e.g. a bottom bar over the list's end). */
+  insets?: VisibleInsets;
 }
 
 /** A `TourOverlayHost` (e.g. inside an app popup): steps on its targets are drawn there. */
@@ -50,7 +55,8 @@ export interface TargetHandle {
 }
 
 /**
- * The step currently drawn by the overlay, with its target's window-relative rect
+ * The step currently drawn by the overlay, with the window-relative rect of the part
+ * of its target the user can see — clipped to the window and to its scroll containers
  * (null for a step without a target, drawn in the middle of the screen).
  */
 export interface PresentedStep {
@@ -158,6 +164,8 @@ const SETTLE_CHECKS_MS = [250, 600, 1200];
  * the highlight follows. Nothing is scrolled and nothing re-renders unless it moved.
  */
 const WATCH_INTERVAL_MS = 500;
+/** A target counts as visible only if at least this much of it (pt, each way) is. */
+const MIN_VISIBLE_PT = 4;
 
 const cancelTimer = (timer: ReturnType<typeof setTimeout> | undefined) => {
   if (timer !== undefined) clearTimeout(timer);
@@ -218,6 +226,11 @@ export class TourEngine {
   private watchTimer?: ReturnType<typeof setInterval>;
   /** A follow measurement is in progress (so checks don't pile up while it runs). */
   private following = false;
+  /**
+   * The step token whose shown target was scrolled out of view: the step is hidden and
+   * the watch keeps checking, to show it again when it is scrolled back.
+   */
+  private scrolledOutToken = -1;
   private autoStartTimer?: ReturnType<typeof setTimeout>;
 
   constructor(options: TourEngineOptions) {
@@ -635,8 +648,9 @@ export class TourEngine {
       const handle = targetId && this.isShown(tour, i) ? this.resolveTarget(targetId) : null;
       if (!handle) continue;
       const rect = await measureInWindow(handle.ref.current);
+      const reachable = rect ? await this.isReachable(handle, rect) : false;
       if (run !== this.resumeRun || this.getState().tourId !== tourId || !this.getState().paused) return;
-      if (rect && isOnScreen(rect)) resumeAt = i;
+      if (reachable) resumeAt = i;
     }
     resumeAt = resumeAt ?? this.findShownStep(tour, 0, 1);
     if (resumeAt === null) {
@@ -661,6 +675,20 @@ export class TourEngine {
     const targetId = tour.steps[previous].targetId;
     return !targetId || !!this.resolveTarget(targetId);
   };
+
+  /**
+   * Visible now, or scrolled out of a scroll container that is itself on screen (showing
+   * the step scrolls it back). A target in a closed drawer or on a screen behind is neither.
+   */
+  private async isReachable(handle: TargetHandle, rect: Rect): Promise<boolean> {
+    if (await this.visiblePart(handle, rect)) return true;
+    let outermost = handle.scrollable;
+    while (outermost?.parent) outermost = outermost.parent;
+    if (!outermost) return false;
+    const viewport = await measureViewport(outermost.ref.current, outermost.insets);
+    const screen = windowRect();
+    return !!viewport && (!screen || !!intersect(viewport, screen));
+  }
 
   /** Whether the step's `when` lets it show (a throwing `when` counts as shown). */
   private isShown(tour: Tour, index: number) {
@@ -730,7 +758,7 @@ export class TourEngine {
     this.settleTimers.forEach(cancelTimer);
     this.settleTimers = SETTLE_CHECKS_MS.map(ms =>
       setTimeout(() => {
-        if (token === this.stepToken) this.requestRemeasure();
+        if (token === this.stepToken) this.checkPosition(token);
       }, ms),
     );
   }
@@ -741,37 +769,78 @@ export class TourEngine {
     this.watchTimer = setInterval(() => this.checkPosition(token), WATCH_INTERVAL_MS);
   }
 
+  /**
+   * The part of the target that can be seen: `rect` clipped to the window and to every
+   * scroll container it sits in (a scroll view clips its content, e.g. under a fixed
+   * header). Null if (almost) nothing of it is visible.
+   */
+  private async visiblePart(handle: TargetHandle, rect: Rect): Promise<Rect | null> {
+    const screen = windowRect();
+    let clip: Rect | null = screen ? intersect(rect, screen) : rect;
+    for (let scrollable = handle.scrollable; scrollable && clip; scrollable = scrollable.parent ?? null) {
+      const viewport = await measureViewport(scrollable.ref.current, scrollable.insets);
+      if (viewport) clip = intersect(clip, viewport);
+    }
+    return clip && clip.width >= MIN_VISIBLE_PT && clip.height >= MIN_VISIBLE_PT ? clip : null;
+  }
+
+  /**
+   * Measure-only check of the shown target (no scrolling, so it never fights the user):
+   * follows it if it moved, hides the step if it was scrolled out of view (the missing
+   * target rule then applies), and shows it again if it is scrolled back.
+   */
   private async checkPosition(token: number) {
-    if (this.following || token !== this.stepToken || !this.isCurrentStepPresented()) return;
-    const targetId = this.currentStep()?.targetId;
+    if (this.following || token !== this.stepToken || this.getState().paused) return;
+    const scrolledOut = this.scrolledOutToken === token;
+    if (!scrolledOut && !this.isCurrentStepPresented()) return;
+    const step = this.currentStep();
+    const targetId = step?.targetId;
     const handle = targetId ? this.resolveTarget(targetId) : null;
-    const shown = this.getState().presented?.rect;
-    if (!handle || !shown) return;
+    if (!step || !handle) return;
+    const shown = this.getState().presented?.rect ?? null;
 
     this.following = true;
     try {
       const now = await measureInWindow(handle.ref.current);
-      if (!now || isSameRect(now, shown) || token !== this.stepToken) return;
-      if (!isOnScreen(now)) {
-        // Gone off screen (e.g. its drawer closed): look for it again (scrolls it
-        // back into view if it is in a scroll container, else waits for it).
-        this.reveal();
+      if (!now || token !== this.stepToken) return;
+      const visibleNow = await this.visiblePart(handle, now);
+      if (token !== this.stepToken) return;
+      if (visibleNow && shown && isSameRect(visibleNow, shown)) return;
+
+      if (!visibleNow) {
+        if (!scrolledOut) {
+          // Scrolled (or slid) out of view: hide the step; the missing-target timer bounds the wait.
+          this.scrolledOutToken = token;
+          this.store.setState({ presented: null });
+          this.armMissingTimer(token, step);
+        }
         return;
       }
-      // It moved: wait for it to hold still (e.g. a scroll to finish), then follow.
+
+      // It moved, or is back in view: wait for it to hold still (e.g. a scroll to finish).
       const rect = await measureStable(handle.ref.current, { isCancelled: () => token !== this.stepToken });
-      const { presented } = this.getState();
       if (
         !rect ||
         token !== this.stepToken ||
-        !presented ||
-        !this.isCurrentStepPresented() ||
-        this.resolveTarget(targetId!) !== handle ||
-        (presented.rect && isSameRect(presented.rect, rect))
+        this.getState().paused ||
+        this.resolveTarget(targetId!) !== handle
       ) {
         return;
       }
-      this.store.setState({ presented: { ...presented, rect } });
+      const visible = await this.visiblePart(handle, rect);
+      if (!visible || token !== this.stepToken) return;
+      const { tourId, stepIndex, presented } = this.getState();
+      if (
+        !tourId ||
+        (presented?.rect && presented.stepIndex === stepIndex && isSameRect(presented.rect, visible))
+      ) {
+        return;
+      }
+      cancelTimer(this.missingTimer);
+      this.scrolledOutToken = -1;
+      this.store.setState({
+        presented: { tourId, stepIndex, rect: visible, hostId: handle.host?.id ?? null },
+      });
     } finally {
       this.following = false;
     }
@@ -878,6 +947,7 @@ export class TourEngine {
       const scrolled = await scrollIntoView(ref, scrollable.ref.current, {
         horizontal: scrollable.horizontal,
         animated: !this.reduceMotion,
+        insets: scrollable.insets,
       });
       if (cancelled()) return;
       if (scrolled) {
@@ -889,15 +959,17 @@ export class TourEngine {
       }
     }
 
-    const rect = await measureStable(ref, { isCancelled: cancelled });
+    const measured = await measureStable(ref, { isCancelled: cancelled });
+    if (cancelled()) return;
+    // What is drawn is the visible part: clipped to the window and its scroll containers.
+    const rect = measured ? await this.visiblePart(handle, measured) : null;
     if (cancelled()) return;
 
-    // Not measurable yet, or its scope stopped being ready while measuring (e.g. a screen
-    // transition started): try again shortly. The missing-target timer bounds the wait.
-    // Entirely outside the window (e.g. in a drawer that hasn't slid in, or has slid
-    // away): not on screen yet, so not shown. Retried like an unmeasurable target.
-    if (!rect || !isOnScreen(rect) || this.resolveTarget(step.targetId) !== handle) {
-      if (rect && !isOnScreen(rect) && this.isCurrentStepPresented()) {
+    // Not measurable yet, not visible (entirely off screen — e.g. a drawer that hasn't
+    // slid in — or clipped away), or its scope stopped being ready while measuring (e.g.
+    // a screen transition started): try again shortly. The missing-target timer bounds the wait.
+    if (!rect || this.resolveTarget(step.targetId) !== handle) {
+      if (measured && !rect && this.isCurrentStepPresented()) {
         this.store.setState({ presented: null });
         this.armMissingTimer(token, step);
       }
@@ -919,6 +991,7 @@ export class TourEngine {
       return;
     }
     const appeared = !this.isCurrentStepPresented();
+    this.scrolledOutToken = -1;
     this.store.setState({ presented: { tourId, stepIndex, rect, hostId } });
     this.trackStepShown(token);
     if (appeared) {

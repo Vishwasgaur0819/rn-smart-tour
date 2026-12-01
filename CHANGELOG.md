@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.1.0-rc.3 — 2026-12-02
+
+Fixes from device testing (iPad 9th generation, iOS 27, React Native 0.85). Found: on a fill-in step pointing at the first day card of a scrolling calendar, scrolling moved the card under the screen's fixed header and the highlight was drawn over the header.
+
+### Fixed
+- **The highlight covers only the part of the target the user can see**: the target clipped to the window *and* to every scroll container it sits in (`TourScrollable` / `TourScrollView`, nested ones too). A scroll view clips its content; the tour used to check only the window. `PresentedStep.rect` is now that visible part (a target taller than the screen is drawn to the screen's edge, as before).
+- **A target scrolled fully out of view hides its step** (like Floating UI's `hide` middleware and Whatfix's "hide when the element is out of view"). Scrolled back, the step shows again; otherwise the missing-target rule applies (a walkthrough pauses), and **Resume scrolls the target back into view**. Resume still never picks a target whose scroll container is itself off screen (a closed drawer).
+- The checks right after a step appears no longer scroll (they measure only), so a user who starts scrolling at once isn't pulled back.
+
+### Added
+- `visibleInsets` on `TourScrollable` and `TourScrollView` (and `VisibleInsets`, `TourScrollViewProps` types): edges the app covers, e.g. `{ bottom: 64 }` for a fixed bar laid over the end of a list. Highlights stop at it and targets are scrolled into the uncovered part. Checked on device: the highlight stops at the top of a "Submit" bar instead of covering it.
+
 ## 2.1.0-rc.2 — 2026-12-01
 
 Fixes from device testing in a production app (iPad 9th generation, iOS 27, React Native 0.85, React Navigation 7). Found: in a "How do I…?" walkthrough, Back on a step whose previous step was on another screen paused it, and Resume then highlighted a drawer item that was off screen (x = −309): everything dimmed, the card in a corner.

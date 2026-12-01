@@ -6,6 +6,7 @@ import {
   TourProvider,
   TourScope,
   TourScrollable,
+  TourScrollView,
   TourTarget,
   useTour,
 } from '../index';
@@ -193,5 +194,28 @@ describe('Android back button', () => {
     } finally {
       subscription.remove();
     }
+  });
+});
+
+describe('visibleInsets', () => {
+  it('TourScrollView passes its visibleInsets to the targets inside', () => {
+    const controller = createTourController({ tours: ONE_STEP });
+    const register = jest.spyOn(controller as any, 'registerTarget');
+    render(
+      <TourProvider controller={controller}>
+        <TourScrollView visibleInsets={{ bottom: 64 }}>
+          <TourTarget name="item">
+            <Text>Item</Text>
+          </TourTarget>
+        </TourScrollView>
+      </TourProvider>,
+    );
+    const handle = register.mock.calls.find(([name]) => name === 'item')?.[1] as TargetHandle;
+    expect(handle.scrollable?.insets).toEqual({
+      top: undefined,
+      bottom: 64,
+      left: undefined,
+      right: undefined,
+    });
   });
 });

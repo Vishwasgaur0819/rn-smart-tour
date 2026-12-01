@@ -71,7 +71,8 @@ describe('engine', () => {
     engine.registerTarget('a', at(tall).handle());
     engine.startTour('t');
     await advance(600);
-    expect(engine.getState().presented?.rect).toEqual(tall);
+    // Drawn as its visible part: cut at the bottom of the window (810).
+    expect(engine.getState().presented?.rect).toEqual({ ...tall, height: 810 - 93 });
   });
 
   it('hides a shown step whose target goes off screen, and shows it again when it is back', async () => {

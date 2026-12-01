@@ -1,5 +1,5 @@
 import { Dimensions, findNodeHandle } from 'react-native';
-import type { TargetMeasurement as Rect } from '../types';
+import type { TargetMeasurement as Rect, VisibleInsets } from '../types';
 
 /** A native call that never answers (e.g. the view unmounted) resolves to null after this. */
 const MEASURE_TIMEOUT_MS = 500;
@@ -105,6 +105,42 @@ function resolveScrollView(ref: any): any {
  * Scrolls `target` into the middle of the scroll container if it is not fully
  * visible. Returns true if a scroll was started.
  */
+/** The overlap of two rects, or null if they don't overlap. */
+export function intersect(a: Rect, b: Rect): Rect | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.width, b.x + b.width);
+  const bottom = Math.min(a.y + a.height, b.y + b.height);
+  return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null;
+}
+
+/** The window as a rect (window coordinates), or null if its size is unknown. */
+export function windowRect(): Rect | null {
+  const { width, height } = Dimensions.get('window');
+  return width > 0 && height > 0 ? { x: 0, y: 0, width, height } : null;
+}
+
+/**
+ * The visible area of a scroll container (window coordinates): what it shows of its
+ * content. A ScrollView, FlatList or SectionList ref; null if it can't be measured.
+ */
+export async function measureViewport(scrollRef: any, insets?: VisibleInsets): Promise<Rect | null> {
+  const scrollView = resolveScrollView(scrollRef);
+  if (!scrollView) return null;
+  const viewport = await measureInWindow(scrollView.getNativeScrollRef?.() ?? scrollView);
+  return viewport && applyInsets(viewport, insets);
+}
+
+/** `rect` without the edges `insets` cover; null if nothing is left. */
+export function applyInsets(rect: Rect, insets?: VisibleInsets): Rect | null {
+  if (!insets) return rect;
+  const top = insets.top ?? 0;
+  const left = insets.left ?? 0;
+  const width = rect.width - left - (insets.right ?? 0);
+  const height = rect.height - top - (insets.bottom ?? 0);
+  return width > 0 && height > 0 ? { x: rect.x + left, y: rect.y + top, width, height } : null;
+}
+
 export async function scrollIntoView(
   target: any,
   scrollRef: any,
@@ -112,16 +148,21 @@ export async function scrollIntoView(
     horizontal = false,
     padding = 16,
     animated = true,
-  }: { horizontal?: boolean; padding?: number; animated?: boolean } = {},
+    insets,
+  }: { horizontal?: boolean; padding?: number; animated?: boolean; insets?: VisibleInsets } = {},
 ): Promise<boolean> {
   const scrollView = resolveScrollView(scrollRef);
   if (!scrollView) return false;
 
-  const [viewport, rect] = await Promise.all([
+  const [fullViewport, rect] = await Promise.all([
     measureInWindow(scrollView.getNativeScrollRef?.() ?? scrollView),
     measureInWindow(target),
   ]);
-  if (!viewport || !rect) return false;
+  // The part the app doesn't cover (e.g. above a bottom bar laid over the list).
+  const viewport = fullViewport && applyInsets(fullViewport, insets);
+  if (!fullViewport || !viewport || !rect) return false;
+  // Where the uncovered part starts, from the top (or left) of the scroll view.
+  const inset = horizontal ? viewport.x - fullViewport.x : viewport.y - fullViewport.y;
 
   const start = horizontal ? rect.x - viewport.x : rect.y - viewport.y;
   const size = horizontal ? rect.width : rect.height;
@@ -137,7 +178,9 @@ export async function scrollIntoView(
   const contentStart = horizontal ? content.x : content.y;
   const offset = Math.max(
     0,
-    size > viewportSize - padding * 2 ? contentStart - padding : contentStart - (viewportSize - size) / 2,
+    size > viewportSize - padding * 2
+      ? contentStart - inset - padding
+      : contentStart - inset - (viewportSize - size) / 2,
   );
   scrollView.scrollTo(horizontal ? { x: offset, animated } : { y: offset, animated });
   return true;

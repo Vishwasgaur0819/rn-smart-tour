@@ -1,3 +1,15 @@
+/**
+ * How much of a scroll container's edges is covered by something the app draws over it
+ * (pt), e.g. a fixed bottom bar laid over the end of a list. Tours treat that part as
+ * hidden: highlights stop at it and targets are scrolled into the uncovered area.
+ */
+export interface VisibleInsets {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+}
+
 export interface TargetMeasurement {
   x: number;
   y: number;
