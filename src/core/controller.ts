@@ -14,6 +14,8 @@ export interface TourController {
   emit: (event: string) => void;
   pauseTour: () => void;
   resumeTour: () => void;
+  /** Switch whose seen tours are used, e.g. on sign-in and sign-out. Ends a running tour unseen. */
+  setUserId: (userId: string | null) => void;
   getState: () => TourEngineState;
   subscribe: (listener: () => void) => () => void;
 }
@@ -22,6 +24,11 @@ export interface TourControllerOptions {
   tours: Record<string, Tour>;
   /** Persists seen tours (AsyncStorage, MMKV, …). Read when the TourProvider mounts. */
   storageAdapter?: StorageAdapter;
+  /**
+   * Whose seen tours to load and save, so each user on a shared device gets their
+   * own. Leave out (or null) for one set per device. Change it with `setUserId`.
+   */
+  userId?: string | null;
   missingTargetTimeoutMs?: number;
   context?: TourContext;
   onStartBlocked?: (tour: Tour, reason: string) => void;
@@ -42,6 +49,7 @@ export interface TourControllerOptions {
 export function createTourController({
   tours,
   storageAdapter,
+  userId,
   missingTargetTimeoutMs,
   context,
   onStartBlocked,
@@ -50,6 +58,7 @@ export function createTourController({
   return new TourEngine({
     tours,
     storage: storageAdapter,
+    userId,
     missingTargetTimeoutMs,
     context,
     onStartBlocked,

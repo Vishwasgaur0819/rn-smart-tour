@@ -4,9 +4,19 @@ All notable changes to this project are documented here. This project follows [S
 
 ## Unreleased
 
+### Added
+- **Seen tours per user**: `userId` on `TourProvider` and `createTourController`, and `setUserId` on `useTour()` and the controller. Each user's seen tours are stored under their own key (`@rn-dap:seen_tours:user:<id>`). Changing the user ends a running tour without marking it seen and loads the new user's seen tours (calls made meanwhile are queued; a load for a previous user is ignored). The first user on a device with seen tours stored without a user takes them over; later users start fresh. Without `userId`, nothing changes.
+- **Tour versions**: `version` on a tour. A tour is seen only if the version seen is at least the current one; raise it to show a changed tour again. Tours seen before (stored as `true`) count as version 1.
+- **`eventId`** on every analytics event, for dropping duplicates when a batch is uploaded again.
+- **`DrawerTourScope`** (`rn-smart-tour/react-navigation`): drawer content targets count only once the drawer has finished opening (`permanent` for a drawer that is always shown). Uses the drawer's own transition events, no new dependencies.
+- **`useStartTourAfterDrawerClose`** (`rn-smart-tour/react-navigation`): starts a tour once the drawer has finished closing (with a fallback for a drawer that reports no close), e.g. for an "App Tour" item in the menu.
+
+### Changed
+- Seen tours are stored as `true` or, for a tour with a `version`, the version seen. 2.0 reads both as seen, so going back to 2.0 shows nothing again.
+
 ### Tooling
 - Removed `publishConfig.tag: "next"` from package.json: some npm versions apply it, so `npm publish` of 2.0.0 went to `next` instead of `latest` (fixed with `npm dist-tag add rn-smart-tour@2.0.0 latest`). The publish check now refuses to run while `publishConfig.tag` is set; prereleases are published with `npm publish --tag next`.
-- Fixed tests that timed out on a busy machine: the first rendering test of each file also paid for loading React Native's lazily required modules (slow on a cold cache, slower with `--coverage`). `jest.setup.js` now loads them before any test starts. Before: 7 of 114 tests timed out in each of 3 parallel cold-cache coverage runs; after: all pass.
+- Fixed tests that timed out on a busy machine: the first rendering test of each file also paid React Native's one-off start-up cost (lazy modules and view internals set up on first render; slow on a cold cache, slower with `--coverage`): about 1.5 s on an idle machine, past the 15 s timeout on a busy one. `jest.setup.js` (`setupFilesAfterEnv`) now renders a throwaway tree in a `beforeAll` with its own timeout, so first tests take about 0.15 s. The test timeout is now 30 s (tests use fake timers, so this only affects how soon a hung test is reported). Checked with 3 parallel cold-cache coverage runs: before, 7–8 tests timed out in each; after, all 148 pass and the slowest test takes 7.4 s.
 - CI runs the tests with coverage. Coverage is collected from every source file and must stay at or above 90% statements, 85% branches, 90% functions and 93% lines.
 - `coverage/` is git-ignored.
 

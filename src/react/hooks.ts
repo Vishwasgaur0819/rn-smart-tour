@@ -107,6 +107,7 @@ export function useTour(): TourApi {
       emit: engine.emit,
       pauseTour: engine.pauseTour,
       resumeTour: engine.resumeTour,
+      setUserId: engine.setUserId,
       status,
       activeTour: tourId ? engine.getTour(tourId) : null,
       currentStepIndex: stepIndex,

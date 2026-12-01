@@ -69,6 +69,8 @@ export interface TourEngineState {
 export interface TourEngineOptions {
   tours: Record<string, Tour>;
   storage?: StorageAdapter;
+  /** Whose seen tours to load and save; null/undefined: one set for the device. */
+  userId?: string | null;
   missingTargetTimeoutMs?: number;
   autoStartDelayMs?: number;
   /** App state for `canStart` and step `when`. */
@@ -82,19 +84,45 @@ export interface TourEngineOptions {
 /** A `TourEvent` without the fields the engine fills in. */
 type TourEventBody = TourEvent extends infer E
   ? E extends TourEvent
-    ? Omit<E, 'runId' | 'tourId' | 'tourKind' | 'timestamp'>
+    ? Omit<E, 'eventId' | 'runId' | 'tourId' | 'tourKind' | 'timestamp'>
     : never
   : never;
 
 let runCounter = 0;
-/** Unique enough to group one run's events on a backend (not a secure id). */
-const createRunId = () =>
+/** Unique enough for run and event ids on a backend (not a secure id). */
+const createId = () =>
   `${Date.now().toString(36)}-${(++runCounter).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** A press on a target only counts if the finger moved less than this (not a scroll). */
 export const PRESS_SLOP = 10;
 
+/** Seen tours of the device (no `userId`). Kept from 1.x: existing installs depend on it. */
 export const STORAGE_KEY = '@rn-dap:seen_tours';
+/** Seen tours of one user. */
+export const userStorageKey = (userId: string) => `${STORAGE_KEY}:user:${userId}`;
+/** Set once the device's seen tours have been copied to a user, so only the first user inherits them. */
+export const MIGRATED_KEY = `${STORAGE_KEY}:migrated`;
+
+/**
+ * What is stored per tour: `true` (seen; written before tours had versions, and for
+ * tours without one) or the version that was seen.
+ */
+type StoredSeen = Record<string, true | number>;
+
+const parseStoredSeen = (raw: string | null): StoredSeen | null => {
+  const parsed = raw ? JSON.parse(raw) : null;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const stored: StoredSeen = {};
+  for (const [id, value] of Object.entries(parsed)) {
+    if (value === true || (typeof value === 'number' && Number.isFinite(value))) stored[id] = value;
+  }
+  return stored;
+};
+
+/** Seen if the version seen (`true` = 1) is at least the tour's (none = 1). */
+const isSeenVersion = (value: true | number | undefined, tour: Tour | undefined) =>
+  value !== undefined && (value === true ? 1 : value) >= (tour?.version ?? 1);
+
 const DEFAULT_MISSING_TARGET_TIMEOUT_MS = 3000;
 const DEFAULT_AUTO_START_DELAY_MS = 300;
 /** Let an animated scroll run this long before waiting for the target to stop moving. */
@@ -137,6 +165,11 @@ export class TourEngine {
   /** Work requested before storage finished loading; run in order once it has. */
   private pendingOps: Array<() => void> = [];
   private storageLoadStarted = false;
+  private userId: string | null;
+  /** Changes with every load, so a load for a previous user is thrown away. */
+  private loadGeneration = 0;
+  /** As stored (with versions); `state.seen` is derived from it and the current tours. */
+  private storedSeen: StoredSeen = {};
   private warnedDuplicates = new Set<string>();
 
   /** Changes whenever the current step changes, cancelling async work for the old one. */
@@ -154,6 +187,7 @@ export class TourEngine {
   constructor(options: TourEngineOptions) {
     this.tours = options.tours;
     this.storage = options.storage;
+    this.userId = options.userId ?? null;
     this.missingTargetTimeoutMs = options.missingTargetTimeoutMs ?? DEFAULT_MISSING_TARGET_TIMEOUT_MS;
     this.autoStartDelayMs = options.autoStartDelayMs ?? DEFAULT_AUTO_START_DELAY_MS;
     this.context = options.context ?? {};
@@ -195,7 +229,11 @@ export class TourEngine {
     if ('onEvent' in options) this.onEvent = options.onEvent;
     if (options.tours && options.tours !== this.tours) {
       this.tours = options.tours;
-      this.store.setState({ toursRevision: this.getState().toursRevision + 1 });
+      this.store.setState({
+        toursRevision: this.getState().toursRevision + 1,
+        // A tour's version may have changed.
+        seen: this.deriveSeen(),
+      });
       const { tourId } = this.getState();
       if (tourId && !this.tours[tourId]) {
         this.finish(false, 'removed');
@@ -207,28 +245,92 @@ export class TourEngine {
 
   // ---------------------------------------------------------------- storage
 
-  /** Reads seen tours once. Safe to call more than once. */
+  /** Reads seen tours once (for the current user). Safe to call more than once. */
   async loadStorage() {
-    const adapter = this.storage;
-    if (!adapter || this.storageLoadStarted) return;
+    if (!this.storage || this.storageLoadStarted) return;
     this.storageLoadStarted = true;
+    await this.load();
+  }
 
-    let stored: Record<string, boolean> = {};
+  /**
+   * Switches whose seen tours are used. A running tour ends without being marked
+   * seen; tours the new user hasn't seen can auto-start again.
+   */
+  setUserId = (userId: string | null) => {
+    const next = userId ?? null;
+    if (next === this.userId) return;
+    this.userId = next;
+    if (this.getState().tourId) this.finish(false, 'app');
+    this.stoppedThisSession.clear();
+    this.storedSeen = {};
+    if (!this.storage) {
+      // Nothing is kept between users without storage.
+      this.store.setState({ seen: {} });
+      this.scheduleAutoStart();
+      return;
+    }
+    // Before the provider has asked for the first load, there is nothing to reload.
+    if (!this.storageLoadStarted) return;
+    cancelTimer(this.autoStartTimer);
+    this.store.setState({ seen: {}, storageReady: false });
+    this.load();
+  };
+
+  private async load() {
+    const adapter = this.storage;
+    if (!adapter) return;
+    const generation = ++this.loadGeneration;
+    const userId = this.userId;
+
+    let stored: StoredSeen = {};
     try {
-      const raw = await adapter.getItem(STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed && typeof parsed === 'object') {
-        stored = parsed;
-      }
+      stored = (await this.readStoredSeen(adapter, userId)) ?? {};
     } catch (e) {
       console.error('[rn-smart-tour] failed to load storage', e);
     }
+    // The user changed while this was loading: the newer load applies instead.
+    if (generation !== this.loadGeneration) return;
 
-    this.store.setState({ seen: stored, storageReady: true });
+    this.storedSeen = stored;
+    this.store.setState({ seen: this.deriveSeen(), storageReady: true });
     const ops = this.pendingOps;
     this.pendingOps = [];
     ops.forEach(op => op());
     this.scheduleAutoStart();
+  }
+
+  /**
+   * The user's seen tours. The first user to sign in on a device that already has
+   * seen tours stored without a user (1.x, or 2.0 without `userId`) takes them over,
+   * so the device's owner isn't shown every tour again; later users start fresh.
+   */
+  private async readStoredSeen(adapter: StorageAdapter, userId: string | null): Promise<StoredSeen | null> {
+    if (userId === null) return parseStoredSeen(await adapter.getItem(STORAGE_KEY));
+
+    const key = userStorageKey(userId);
+    const own = parseStoredSeen(await adapter.getItem(key));
+    if (own) return own;
+    if (await adapter.getItem(MIGRATED_KEY)) return null;
+
+    const device = parseStoredSeen(await adapter.getItem(STORAGE_KEY));
+    const hasDevice = !!device && Object.keys(device).length > 0;
+    // A failed write only means the copy is tried again next launch.
+    try {
+      await adapter.setItem(MIGRATED_KEY, '1');
+      if (hasDevice) await adapter.setItem(key, JSON.stringify(device));
+    } catch (e) {
+      console.error('[rn-smart-tour] failed to save storage', e);
+    }
+    return hasDevice ? device : null;
+  }
+
+  /** `state.seen`: tours whose seen version is at least their current one. */
+  private deriveSeen(): Record<string, boolean> {
+    const seen: Record<string, boolean> = {};
+    for (const [id, value] of Object.entries(this.storedSeen)) {
+      if (isSeenVersion(value, this.tours[id])) seen[id] = true;
+    }
+    return seen;
   }
 
   private whenStorageReady(op: () => void) {
@@ -239,12 +341,14 @@ export class TourEngine {
     }
   }
 
-  private persistSeen(next: Record<string, boolean>) {
-    this.store.setState({ seen: next });
+  private persistSeen(next: StoredSeen) {
+    this.storedSeen = next;
+    this.store.setState({ seen: this.deriveSeen() });
     const adapter = this.storage;
     if (adapter) {
+      const key = this.userId === null ? STORAGE_KEY : userStorageKey(this.userId);
       Promise.resolve()
-        .then(() => adapter.setItem(STORAGE_KEY, JSON.stringify(next)))
+        .then(() => adapter.setItem(key, JSON.stringify(next)))
         .catch(e => {
           console.error('[rn-smart-tour] failed to save storage', e);
         });
@@ -359,7 +463,7 @@ export class TourEngine {
     if (allowed !== true) {
       // Auto-starts are retried quietly on every target change: not worth an event.
       if (!isAutoStart) {
-        this.track(tourId, { type: 'tour_blocked', reason: allowed }, createRunId());
+        this.track(tourId, { type: 'tour_blocked', reason: allowed }, createId());
         this.onStartBlocked?.(tour, allowed);
       }
       return;
@@ -375,7 +479,7 @@ export class TourEngine {
       });
     }
 
-    this.run = { id: createRunId(), startedAt: Date.now() };
+    this.run = { id: createId(), startedAt: Date.now() };
     this.store.setState({ tourId, stepIndex: firstStep, presented: null, paused: false });
     this.track(tourId, {
       type: 'tour_started',
@@ -493,9 +597,8 @@ export class TourEngine {
   resetTour = (tourId: string) => {
     this.whenStorageReady(() => {
       this.stoppedThisSession.delete(tourId);
-      const { seen } = this.getState();
-      if (seen[tourId]) {
-        const next = { ...seen };
+      if (tourId in this.storedSeen) {
+        const next = { ...this.storedSeen };
         delete next[tourId];
         this.persistSeen(next);
       }
@@ -660,7 +763,7 @@ export class TourEngine {
   }
 
   private finish(markAsSeen: boolean, outcome: 'completed' | TourExitReason) {
-    const { tourId, stepIndex, seen } = this.getState();
+    const { tourId, stepIndex } = this.getState();
     if (!tourId) return;
 
     if (this.run) {
@@ -679,7 +782,7 @@ export class TourEngine {
     this.stoppedThisSession.add(tourId);
     this.store.setState({ tourId: null, stepIndex: 0, presented: null, paused: false });
     if (markAsSeen) {
-      this.persistSeen({ ...seen, [tourId]: true });
+      this.persistSeen({ ...this.storedSeen, [tourId]: this.tours[tourId]?.version ?? true });
     }
     this.scheduleAutoStart();
   }
@@ -692,7 +795,8 @@ export class TourEngine {
     try {
       onEvent({
         ...body,
-        runId: runId ?? createRunId(),
+        eventId: createId(),
+        runId: runId ?? createId(),
         tourId,
         tourKind: this.tours[tourId]?.kind ?? 'tour',
         timestamp: Date.now(),

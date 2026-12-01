@@ -106,6 +106,27 @@ const OrdersScreen = () => (
 
 Not using React Navigation? `TourScope` does the same with an `active` prop you control: `<TourScope active={isVisible}>`.
 
+**Drawer.** Drawer content stays mounted, off-screen, while the drawer is closed. Wrap it in `DrawerTourScope` so its targets only count once the drawer has finished sliding open (React Navigation drawer v6/v7; no extra dependencies). For a drawer that is always shown (`drawerType: 'permanent'`), pass `permanent`.
+
+```tsx
+import { DrawerTourScope, useStartTourAfterDrawerClose } from 'rn-smart-tour/react-navigation';
+
+const DrawerContent = (props: DrawerContentComponentProps) => {
+  // "App Tour" in the menu: start once the drawer has slid away, so the tour never dims it mid-slide.
+  const startAfterClose = useStartTourAfterDrawerClose(props.navigation);
+  const replay = () => {
+    startAfterClose('dashboard', { force: true });
+    props.navigation.closeDrawer();
+  };
+
+  return (
+    <DrawerTourScope navigation={props.navigation} permanent={isWideTablet}>
+      <DrawerContentScrollView {...props}>{/* items with TourTargets */}</DrawerContentScrollView>
+    </DrawerTourScope>
+  );
+};
+```
+
 ### 5. Lists (Optional)
 To let tours scroll a target into view, use `TourScrollView` instead of `ScrollView`, or wrap a `FlatList` / `SectionList` in `TourScrollable`:
 
@@ -175,6 +196,16 @@ const mmkvAdapter = {
 ```
 
 Storage is read once on mount. Calls to `startTour`, `resetTour` and `resetAll` made before it has loaded are queued and run once it has, so an already-seen tour is never shown by mistake.
+
+**One set per user.** By default the device keeps one set of seen tours, so on a shared or handed-over device the next person never sees them. Pass the signed-in user's id:
+
+```tsx
+<TourProvider tours={TOURS} storageAdapter={mmkvAdapter} userId={employee?.id ?? null}>
+```
+
+Each user's seen tours are stored separately. When `userId` changes (sign-in, sign-out, another user), a running tour ends without being marked seen and the new user's seen tours are loaded; calls made meanwhile are queued as above. The first user on a device that already has seen tours stored without a user takes those over, so an existing user isn't shown every tour again after the upgrade; later users start fresh. Outside React: `createTourController({ userId })` and `controller.setUserId(id)`.
+
+**Show a changed tour again.** Give a tour a `version` and raise it when its content changes enough to show again. A tour is seen only if the version the user saw is at least the current one. A tour without `version` counts as version 1, so adding `version: 1` changes nothing and `version: 2` shows it once more.
 
 ### 8. Your Own Tooltip Card (Optional)
 Render the card with your design system and theme. It is placed beside the target for you (below by default, flipping above when there's no room), using its measured height.
@@ -286,7 +317,7 @@ Pass `onEvent` to see how tours perform: how many users finish each walkthrough,
 <TourProvider tours={TOURS} onEvent={event => analyticsQueue.push(event)}>
 ```
 
-Every event has `type`, `runId` (the same for every event of one run of a tour, start to end), `tourId`, `tourKind` and `timestamp`, plus:
+Every event has `type`, `eventId` (unique: drop duplicates when a batch is uploaded again after a failed request), `runId` (the same for every event of one run of a tour, start to end), `tourId`, `tourKind` and `timestamp`, plus:
 
 | `type` | When | Extra fields |
 |:---|:---|:---|
@@ -347,6 +378,7 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 |:---|:---|:---|:---|
 | `tours` | `Record<string, Tour>` | — | All tours, keyed by id. |
 | `storageAdapter` | `StorageAdapter` | — | Persists seen tours (AsyncStorage, MMKV, …). Read once on mount. |
+| `userId` | `string \| null` | — | The signed-in user: each user has their own seen tours. Changing it ends a running tour (unseen) and loads the new user's. See [Remember Seen Tours](#7-remember-seen-tours-optional). |
 | `missingTargetTimeoutMs` | `number` | `3000` | How long a step waits for its target. |
 | `controller` | `TourController` | — | From `createTourController`, instead of `tours` / `storageAdapter`. |
 | `renderTooltip` | `(props: TourTooltipProps) => ReactNode` | built-in card | Draws the tooltip card. Receives the step, its index and count, and `next` / `prev` / `skip`. |
@@ -365,6 +397,7 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 |:---|:---|:---|
 | `id` | `string` | Unique identifier for caching. |
 | `autoStart` | `boolean` | Start the first time the first step with a target appears. |
+| `version` | `number` | Content version (from 1). Raise it to show a changed tour again to users who saw an older one. |
 | `steps` | `TourStep[]` | Sequence of highlight steps. |
 | `kind` | `'tour' \| 'walkthrough'` | Walkthroughs pause on a missing target and say "Exit". Default `'tour'`. |
 | `title` / `description` / `keywords` | `string` / `string` / `string[]` | Shown and searched by `useTourCatalog`. |
@@ -401,6 +434,9 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 |:---|:---|:---|
 | `TourScope` | `active?: boolean` (default `true`) | Targets inside only count while `active` (and every parent scope is active). |
 | `NavigationTourScope` | — | From `rn-smart-tour/react-navigation`. Active while the screen is focused and not animating. |
+| `DrawerTourScope` | `navigation`, `permanent?` | From `rn-smart-tour/react-navigation`. For drawer content: active once the drawer has finished opening, inactive as it starts to close; always active when `permanent`. |
+
+`useStartTourAfterDrawerClose(navigation, { fallbackMs? })` (also from `rn-smart-tour/react-navigation`) returns `(tourId, options?) => void`: it starts the tour once the drawer has finished closing, or after `fallbackMs` (default 600) if the drawer reports no close. Call it, then close the drawer or navigate.
 
 ### TourScrollable / TourScrollView
 | Component | Props | Description |
@@ -422,6 +458,7 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 | `seenTours` | `Record<string, boolean>` of tours already seen. |
 | `emit(event)` | Report an app event, for steps with `advanceOn: { event }`. |
 | `pauseTour()` / `resumeTour()` | Put the running tour on hold / continue it. |
+| `setUserId(id)` | Switch whose seen tours are used (same as changing the provider's `userId`). |
 
 `useTourState(selector)` subscribes to any slice of the tour state and re-renders only when it changes.
 

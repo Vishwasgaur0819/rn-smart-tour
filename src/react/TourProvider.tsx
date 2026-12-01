@@ -31,6 +31,15 @@ interface CommonProps extends TourOverlayProps {
    * `onMissingTarget` policy applies (by default the tour ends, unseen). Default: 3000.
    */
   missingTargetTimeoutMs?: number;
+  /**
+   * The signed-in user, so each user on a shared device has their own seen tours
+   * (with a `storageAdapter`). Change it on sign-in / sign-out: a running tour ends
+   * unseen and the new user's seen tours are loaded. The first user on a device that
+   * already has seen tours stored without a user takes those over.
+   * Leave out for one set of seen tours per device; with a `controller`, leaving it
+   * out keeps the controller's own.
+   */
+  userId?: string | null;
 }
 
 export type TourProviderProps = CommonProps &
@@ -66,10 +75,11 @@ export const TourProvider: React.FC<TourProviderProps> = ({
   context,
   onStartBlocked,
   onEvent,
+  userId,
 }) => {
   const [engine] = useState(() => {
     if (!controller)
-      return new TourEngine({ tours: tours ?? {}, storage: storageAdapter, missingTargetTimeoutMs });
+      return new TourEngine({ tours: tours ?? {}, storage: storageAdapter, userId, missingTargetTimeoutMs });
     if (!isTourEngine(controller))
       throw new Error('TourProvider: `controller` must come from createTourController');
     return controller;
@@ -85,6 +95,11 @@ export const TourProvider: React.FC<TourProviderProps> = ({
       ...(onEvent && { onEvent }),
     });
   }, [engine, tours, missingTargetTimeoutMs, context, onStartBlocked, onEvent]);
+
+  // Before the storage load below on mount, so the first load is already the user's.
+  useLayoutEffect(() => {
+    if (userId !== undefined) engine.setUserId(userId);
+  }, [engine, userId]);
 
   useEffect(() => {
     engine.loadStorage();

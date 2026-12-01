@@ -56,6 +56,13 @@ export interface Tour {
   /** Start automatically, once, the first time the first step with a target is on screen. */
   autoStart?: boolean;
   /**
+   * Content version, a whole number from 1. Raise it when you change a tour enough
+   * that users should see it again: a tour counts as seen only if the version the
+   * user saw is at least this one. Leaving it out is the same as 1, so adding
+   * `version: 1` to an existing tour doesn't show it again; `version: 2` does.
+   */
+  version?: number;
+  /**
    * - `'tour'` (default): introduces a screen or feature.
    * - `'walkthrough'`: guides the user through a task ("Apply for leave"), usually
    *   started from a help list. Missing targets pause it instead of ending it, and
@@ -147,6 +154,11 @@ export type TourExitReason =
  * step_shown (each step) → completed or exited (and where).
  */
 export type TourEvent = {
+  /**
+   * Unique to this event. Use it to drop duplicates on the backend when a batch of
+   * events is uploaded again after a failed or timed-out request.
+   */
+  eventId: string;
   /** Same for every event of one run of a tour (start to end). */
   runId: string;
   tourId: string;
@@ -225,6 +237,11 @@ export interface TourApi {
   pauseTour: () => void;
   /** Continue a paused tour from the latest step whose target is on screen. */
   resumeTour: () => void;
+  /**
+   * Switch whose seen tours are used (sign-in, sign-out, another user on the same
+   * device). Ends a running tour without marking it seen. See `TourProvider`'s `userId`.
+   */
+  setUserId: (userId: string | null) => void;
   status: TourStatus;
   activeTour: Tour | null;
   currentStepIndex: number;
