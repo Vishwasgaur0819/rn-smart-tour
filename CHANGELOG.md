@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 2.1.0-rc.0 — 2026-12-01
+
+Release candidate for 2.1.0, published under `next` (`npm install rn-smart-tour@next`); `latest` stays on 2.0.0. Adds what an enterprise app needs around 2.0: seen tours per user and tour versions, drawer support, nested and virtualized lists, screen reader announcements and reduce motion. No breaking changes. Checked on an iOS simulator (React Native 0.88, New Architecture) with the example's nested-scroll and long-list tour; Android, iPad and a real React Navigation drawer are to be checked before 2.1.0.
 
 ### Added
 - **Seen tours per user**: `userId` on `TourProvider` and `createTourController`, and `setUserId` on `useTour()` and the controller. Each user's seen tours are stored under their own key (`@rn-dap:seen_tours:user:<id>`). Changing the user ends a running tour without marking it seen and loads the new user's seen tours (calls made meanwhile are queued; a load for a previous user is ignored). The first user on a device with seen tours stored without a user takes them over; later users start fresh. Without `userId`, nothing changes.
