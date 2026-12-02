@@ -4,7 +4,7 @@ All notable changes to this project are documented here. This project follows [S
 
 ## 2.2.0-rc.0 — 2026-12-02
 
-First part of 2.2: house rules for tours that start by themselves. No breaking changes; with the new options left out, nothing behaves differently.
+2.2 adds lighter ways to guide users, and house rules for tours that start by themselves. No breaking changes; with the new options left out, nothing behaves differently.
 
 ### Added
 - **`maxAutoStartsPerSession`** on `TourProvider` / `createTourController`: at most this many tours start by themselves (`autoStart`) per app session (a new user via `setUserId` starts a new session). Default: no limit.
@@ -12,6 +12,13 @@ First part of 2.2: house rules for tours that start by themselves. No breaking c
 - **`priority`** on a tour: when several tours could start by themselves, the highest goes first; equal priorities keep the order of `tours`.
 
 Tours started with `startTour` (a Help button, "App Tour", "How do I…?") are never held back by these rules, and don't start the quiet gap.
+
+- **`TourHotspot`**: a pulsing dot on an element ("something new here"). Nothing is dimmed or blocked. Tapping it shows a short tip beside the element; closing the tip (Got it, or a tap anywhere else) marks the hotspot seen for this user (stored with the seen tours), so it never shows again — raise `version` to show it again. The dot sits centred on a corner of the element (`placement`, or `inside` to keep it within), with a white ring and an outline so it stands out on any background. Hidden while a tour runs; `enabled` to switch it off.
+- **`TourSmartTip`**: a small "i" next to a field or label that shows a short tip; always available, never marked seen; `children` for your own icon.
+- Tip cards are drawn beside the visible part of the element (inside a popup when the element is in one), announced to screen readers, closed by Got it or a tap outside; `renderTip` and `hotspotColor` on the provider; `DefaultTip` exported. A tour that starts closes an open tip; a tour that would start by itself waits until it is closed.
+- Analytics: `tip_opened` and `tip_closed` (`reason`: `got_it`, `outside`, `tour`, `app`, `target_gone`), with `tourKind` `'hotspot'` or `'smartTip'` and the tip's id as `tourId`. `TourEvent['tourKind']` gained these two values.
+- Engine / controller: `openTip`, `closeTip`, `isHotspotSeen`; state `tip`.
+- Example app: a hotspot on Help and a Smart Tip next to "Remark".
 
 ## 2.1.0 — 2026-12-02
 

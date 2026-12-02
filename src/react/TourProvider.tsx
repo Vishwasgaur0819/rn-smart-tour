@@ -85,6 +85,8 @@ export const TourProvider: React.FC<TourProviderProps> = ({
   renderResumeChip,
   highlightColor,
   getStepAnnouncement,
+  renderTip,
+  hotspotColor,
   context,
   onStartBlocked,
   onEvent,
@@ -173,6 +175,8 @@ export const TourProvider: React.FC<TourProviderProps> = ({
       renderResumeChip,
       highlightColor,
       getStepAnnouncement,
+      renderTip,
+      hotspotColor,
     }),
     [
       renderTooltip,
@@ -183,6 +187,8 @@ export const TourProvider: React.FC<TourProviderProps> = ({
       renderResumeChip,
       highlightColor,
       getStepAnnouncement,
+      renderTip,
+      hotspotColor,
     ],
   );
 

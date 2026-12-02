@@ -371,7 +371,33 @@ Every event has `type`, `eventId` (unique: drop duplicates when a batch is uploa
 
 ---
 
-### 13. Accessibility
+### 13. Hotspots and Smart Tips (Optional)
+Two light ways to help without a tour: nothing is dimmed or blocked.
+
+**Hotspot**: a pulsing dot on an element, for "something new here". Tapping it shows a short tip beside the element; once the tip is closed (Got it, or a tap anywhere else) the hotspot is marked seen for this user — with the seen tours, per `userId` — and never shows again. Raise `version` to show it again after a change.
+
+```tsx
+import { TourHotspot } from 'rn-smart-tour';
+
+<TourHotspot id="mtp-copy-day" title="Copy a day" description="Copy one day's plan to another date.">
+  <CopyDayButton />
+</TourHotspot>
+```
+
+The dot sits centred on the element's top-right corner, like a badge (`placement` for another corner; `inside` keeps it inside the element when a parent clips what overflows). Pick a `hotspotColor` on the provider that stands out from your brand colour. Hotspots are hidden while a tour runs, and `enabled={false}` hides one (e.g. behind a feature flag).
+
+**Smart Tip**: a small "i" next to a field or label, always there for anyone who wants it (never marked seen). Pass `children` for your own icon.
+
+```tsx
+import { TourSmartTip } from 'rn-smart-tour';
+
+<Text>Remark</Text>
+<TourSmartTip id="leave-remark" title="Remark" description="Why your manager needs this request." />
+```
+
+Both cards follow the same rules as steps: drawn beside the visible part of the element, inside a popup when the element is in one (`TourOverlayHost`), announced to screen readers. Draw your own card with `renderTip` on the provider. A tour that starts closes an open tip; a tour that would start by itself waits until the tip is closed. Analytics: `tip_opened` and `tip_closed` (with `reason`), `tourKind: 'hotspot' | 'smartTip'`.
+
+### 14. Accessibility
 Works with VoiceOver and TalkBack and the system "reduce motion" setting, with nothing to set up:
 
 - **Each step is announced** when it appears (once per step, not again when it is re-measured): title, description, what to do on an action step, and "Step 2 of 5". This also covers custom cards. To translate or change it, pass `getStepAnnouncement`; return `null` to say nothing for a step:
@@ -450,7 +476,9 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 | `onEvent` | `(event: TourEvent) => void` | — | Analytics: every start, step shown, completion, exit (and why), block, pause, resume and missing target. See [Analytics](#12-analytics-optional). |
 | `renderResumeChip` | `(props: ResumeChipProps) => ReactNode` | built-in chip | Draws the "Resume" chip shown while a tour is paused (`tour`, `resume`, `dismiss`). |
 | `highlightColor` | `string` | `'#FFFFFF'` | Ring around an element the user should tap. |
-| `getStepAnnouncement` | `(props: TourTooltipProps) => string \| null` | `defaultStepAnnouncement` | What screen readers say when a step appears. See [Accessibility](#13-accessibility). |
+| `getStepAnnouncement` | `(props: TourTooltipProps) => string \| null` | `defaultStepAnnouncement` | What screen readers say when a step appears. See [Accessibility](#14-accessibility). |
+| `renderTip` | `(props: TourTipProps) => ReactNode` | built-in card | Draws a hotspot's / Smart Tip's card (`id`, `kind`, `title`, `description`, `close`). |
+| `hotspotColor` | `string` | `'#2563EB'` | Colour of hotspot dots and the default Smart Tip icon. |
 
 ### Tour Configuration
 | Property | Type | Description |

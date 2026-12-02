@@ -7,12 +7,13 @@ import {
   Text,
   StyleSheet,
   Modal,
+  Pressable,
   TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
 import type { LayoutChangeEvent, ModalProps } from 'react-native';
-import type { PresentedStep, TourEngineState } from '../core/TourEngine';
-import type { Tour, TourTooltipProps } from '../types';
+import type { PresentedStep, PresentedTip, TourEngineState } from '../core/TourEngine';
+import type { Tour, TourTipProps, TourTooltipProps } from '../types';
 import { TourAccessibilityContext, TourOverlayConfigContext } from './context';
 import { useTourEngine, useTourState } from './hooks';
 import { placeTooltip } from './placement';
@@ -71,6 +72,10 @@ export interface TourOverlayProps {
    * `defaultStepAnnouncement` ("Title. Description. Step 2 of 5.").
    */
   getStepAnnouncement?: (props: TourTooltipProps) => string | null;
+  /** Draws the card of a hotspot or Smart Tip, replacing the built-in one. Call `close` for "Got it". */
+  renderTip?: (props: TourTipProps) => React.ReactNode;
+  /** Colour of a hotspot's dot and pulse. Default: '#2563EB'. */
+  hotspotColor?: string;
 }
 
 /** The built-in card's hint for steps the user completes on the element itself. */
@@ -117,15 +122,117 @@ const selectOverlay = (state: TourEngineState) => ({
  * renders one inside an app popup (`hostId`) for steps whose target is in it.
  * Settings come from the provider unless passed directly.
  */
+const selectTip = (state: TourEngineState) => state.tip;
+
 export const TourOverlay = ({ hostId, ...ownProps }: TourOverlayProps & { hostId?: string }) => {
   const props = { ...useContext(TourOverlayConfigContext), ...ownProps };
   const { presented, isSettled, pausedTourId } = useTourState(selectOverlay);
+  const tip = useTourState(selectTip);
+  // A hotspot's / Smart Tip's card (never at the same time as a tour: a tour closes it).
+  if (tip && tip.hostId === (hostId ?? null)) {
+    return <TipLayer {...props} hostId={hostId} tip={tip} />;
+  }
   if (pausedTourId) {
     return hostId ? null : <ResumeChipHost tourId={pausedTourId} renderResumeChip={props.renderResumeChip} />;
   }
   if (!presented || presented.hostId !== (hostId ?? null)) return null;
   return <OverlayContent {...props} hostId={hostId} presented={presented} isSettled={isSettled} />;
 };
+
+const DEFAULT_TIP_WIDTH = 260;
+
+/**
+ * A hotspot's or Smart Tip's card beside its element. Nothing is dimmed; a tap anywhere
+ * else closes it (and marks a hotspot seen), like Got it.
+ */
+const TipLayer = ({
+  tip,
+  hostId,
+  renderTip,
+  tooltipWidth,
+}: TourOverlayProps & { tip: PresentedTip; hostId?: string }) => {
+  const engine = useTourEngine();
+  const { screenReaderEnabled } = useContext(TourAccessibilityContext);
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const isHost = !!hostId;
+
+  // Rects are window-relative: draw relative to where this layer starts.
+  const layerRef = useRef<View>(null);
+  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
+  const measureOrigin = useCallback(() => {
+    layerRef.current?.measureInWindow((x, y) => {
+      setOrigin(previous => (previous && previous.x === x && previous.y === y ? previous : { x, y }));
+    });
+  }, []);
+
+  // Also measured when it appears, not only on a layout event.
+  useEffect(measureOrigin, [measureOrigin]);
+
+  useEffect(() => {
+    if (screenReaderEnabled) AccessibilityInfo.announceForAccessibility(`${tip.title}. ${tip.description}`);
+  }, [screenReaderEnabled, tip.id, tip.title, tip.description]);
+
+  const props: TourTipProps = {
+    id: tip.id,
+    kind: tip.kind,
+    title: tip.title,
+    description: tip.description,
+    close: () => engine.closeTip('got_it'),
+  };
+  const rect = origin && {
+    x: tip.rect.x - origin.x,
+    y: tip.rect.y - origin.y,
+    width: tip.rect.width,
+    height: tip.rect.height,
+  };
+
+  return (
+    <View
+      ref={layerRef}
+      testID={isHost ? 'rn-smart-tour-host-tip' : 'rn-smart-tour-tip'}
+      onLayout={measureOrigin}
+      pointerEvents="box-none"
+      style={[styles.fullscreen, !isHost && styles.rootLayer, { width: screenWidth, height: screenHeight }]}>
+      {/* A tap anywhere else closes the tip. Not focusable: the card has its own button. */}
+      <Pressable
+        testID="rn-smart-tour-tip-outside"
+        accessible={false}
+        importantForAccessibility="no"
+        style={StyleSheet.absoluteFill}
+        onPress={() => engine.closeTip('outside')}
+      />
+      {rect ? (
+        <TooltipPosition
+          key={tip.id}
+          rect={rect}
+          position={undefined}
+          tooltipWidth={tooltipWidth ?? DEFAULT_TIP_WIDTH}
+          screenWidth={screenWidth}
+          screenHeight={screenHeight}>
+          {renderTip ? renderTip(props) : <DefaultTip {...props} />}
+        </TooltipPosition>
+      ) : null}
+    </View>
+  );
+};
+
+/** The built-in tip card. Pass `renderTip` to replace it. */
+export const DefaultTip = ({ title, description, close }: TourTipProps) => (
+  <View style={styles.card}>
+    <Text style={styles.title} accessibilityRole="header">
+      {title}
+    </Text>
+    {description ? <Text style={styles.description}>{description}</Text> : null}
+    <View style={styles.actions}>
+      <TouchableOpacity
+        onPress={close}
+        accessibilityRole="button"
+        style={[styles.actionBtn, styles.primaryBtn]}>
+        <Text style={[styles.actionText, styles.primaryText]}>Got it</Text>
+      </TouchableOpacity>
+    </View>
+  </View>
+);
 
 /** Shown while a tour is paused: lets the user pick it up again, or drop it. */
 const ResumeChipHost = ({

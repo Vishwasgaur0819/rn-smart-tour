@@ -28,7 +28,9 @@ import {
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import {
   scrollToIndexFailedHandler,
+  TourHotspot,
   TourOverlayHost,
+  TourSmartTip,
   TourProvider,
   TourScrollable,
   TourScrollView,
@@ -367,13 +369,29 @@ const HomeScreen = () => {
           <TourTarget name="title">
             <Text style={styles.title}>Home</Text>
           </TourTarget>
-          <TourTarget name="help">
-            <Button
-              testID="help"
-              label="Help"
-              onPress={() => startTour('welcome', { force: true })}
-            />
-          </TourTarget>
+          {/* A hotspot: a dot until the user opens its tip once. */}
+          <TourHotspot
+            id="help-replay"
+            title="Replay any time"
+            description="Tap Help to see the welcome tour again."
+          >
+            <TourTarget name="help">
+              <Button
+                testID="help"
+                label="Help"
+                onPress={() => startTour('welcome', { force: true })}
+              />
+            </TourTarget>
+          </TourHotspot>
+        </View>
+        {/* A Smart Tip: an "i" that is always there. */}
+        <View style={styles.tipRow}>
+          <Text>Remark</Text>
+          <TourSmartTip
+            id="remark"
+            title="Remark"
+            description="Why your manager needs this request. Keep it short."
+          />
         </View>
         <TourScrollable scrollRef={listRef}>
           <FlatList
@@ -600,6 +618,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 22, fontWeight: '700', color: '#1b1f24' },
   status: { paddingBottom: 4, color: '#57606a' },
+  tipRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   controls: { gap: 12, paddingBottom: 12 },
   content: { padding: 16, gap: 12 },
   row: { flexDirection: 'row', gap: 12 },

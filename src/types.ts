@@ -190,10 +190,12 @@ export type TourEvent = {
    * events is uploaded again after a failed or timed-out request.
    */
   eventId: string;
-  /** Same for every event of one run of a tour (start to end). */
+  /** Same for every event of one run of a tour (start to end), or of one opening of a tip. */
   runId: string;
+  /** The tour's id, or for `tip_*` events the hotspot's / Smart Tip's id. */
   tourId: string;
-  tourKind: 'tour' | 'walkthrough';
+  /** `'hotspot'` / `'smartTip'` for `tip_*` events. */
+  tourKind: 'tour' | 'walkthrough' | TipKind;
   /** When it happened (ms since epoch). */
   timestamp: number;
 } & (
@@ -249,7 +251,36 @@ export type TourEvent = {
       targetId: string;
       outcome: 'skip' | 'pause' | 'end';
     }
+  | {
+      /** A hotspot or Smart Tip was tapped and its tip shown. */
+      type: 'tip_opened';
+    }
+  | {
+      /** A tip was closed. A hotspot's tip closed with `'got_it'` or `'outside'` marks it seen. */
+      type: 'tip_closed';
+      reason: TipCloseReason;
+      durationMs: number;
+    }
 );
+
+/** A hotspot (a pulsing dot on an element, shown until opened) or a Smart Tip (an "i" next to a field, always there). */
+export type TipKind = 'hotspot' | 'smartTip';
+
+/**
+ * Why a tip closed: Got it, a tap outside it, a tour that started, the app
+ * (`closeTip`), or its element going away.
+ */
+export type TipCloseReason = 'got_it' | 'outside' | 'tour' | 'app' | 'target_gone';
+
+/** What a custom tip card (`renderTip`) receives. */
+export interface TourTipProps {
+  id: string;
+  kind: TipKind;
+  title: string;
+  description: string;
+  /** Close the tip ("Got it"). A hotspot is then marked seen. */
+  close: () => void;
+}
 
 export type TourEventType = TourEvent['type'];
 

@@ -10,12 +10,20 @@ export type {
   TourScrollableProps,
   TourScrollViewProps,
 } from './react/TourScrollable';
-export { DefaultResumeChip, DefaultTooltip, defaultStepAnnouncement, TourOverlay } from './react/TourOverlay';
+export {
+  DefaultResumeChip,
+  DefaultTip,
+  DefaultTooltip,
+  defaultStepAnnouncement,
+  TourOverlay,
+} from './react/TourOverlay';
 export { TourOverlayHost } from './react/TourOverlayHost';
+export { TourHotspot, TourSmartTip } from './react/TourTip';
+export type { TourHotspotProps, TourSmartTipProps } from './react/TourTip';
 export type { TourOverlayHostProps } from './react/TourOverlayHost';
 export type { ResumeChipProps, TourOverlayProps } from './react/TourOverlay';
 export { useTour, useTourCatalog, useTourState } from './react/hooks';
-export type { PresentedStep, TourEngineState } from './core/TourEngine';
+export type { PresentedStep, PresentedTip, TourEngineState } from './core/TourEngine';
 export { createTourController } from './core/controller';
 export type { TourController, TourControllerOptions } from './core/controller';
 export * from './compat';

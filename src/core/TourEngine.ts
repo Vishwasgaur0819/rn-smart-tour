@@ -6,6 +6,8 @@ import type {
   TourContext,
   TourEvent,
   TourExitReason,
+  TipCloseReason,
+  TipKind,
   TourStep,
   VisibleInsets,
 } from '../types';
@@ -67,6 +69,31 @@ export interface PresentedStep {
   hostId: string | null;
 }
 
+/** The tip currently shown (a hotspot's or Smart Tip's card), anchored to `rect`. */
+export interface PresentedTip {
+  id: string;
+  kind: TipKind;
+  title: string;
+  description: string;
+  /** The visible part of the element it belongs to (window coordinates). */
+  rect: Rect;
+  /** The `TourOverlayHost` that draws it (its element is inside it), or null for the root overlay. */
+  hostId: string | null;
+}
+
+/** What a hotspot / Smart Tip passes to `openTip`. */
+export interface TipSpec {
+  id: string;
+  kind: TipKind;
+  title: string;
+  description: string;
+  /** Hotspots: raise to show a hotspot again to users who opened an older one. Default 1. */
+  version?: number;
+}
+
+/** Where a hotspot's "seen" is kept, next to the seen tours (a new `version` is a new key). */
+export const hotspotSeenKey = (id: string, version = 1) => `hotspot:${id}@${version}`;
+
 export interface TourEngineState {
   storageReady: boolean;
   seen: Record<string, boolean>;
@@ -82,6 +109,8 @@ export interface TourEngineState {
   paused: boolean;
   /** Changes when the set of tours changes (for help lists). */
   toursRevision: number;
+  /** The open tip (a hotspot's or Smart Tip's card), if any. */
+  tip: PresentedTip | null;
 }
 
 export interface TourEngineOptions {
@@ -218,6 +247,10 @@ export class TourEngine {
 
   /** The running tour's run, for analytics. */
   private run: { id: string; startedAt: number; auto: boolean } | null = null;
+  /** The open tip's run, for analytics, and its version (hotspots). */
+  private tipRun: { id: string; startedAt: number; version?: number } | null = null;
+  /** Changes on every openTip, so a slow measure of an older one is dropped. */
+  private tipToken = 0;
   /** The step token whose step_shown event was sent (re-presenting the same step sends none). */
   private shownToken = -1;
 
@@ -279,6 +312,7 @@ export class TourEngine {
       presented: null,
       paused: false,
       toursRevision: 0,
+      tip: null,
     });
   }
 
@@ -344,6 +378,7 @@ export class TourEngine {
     if (next === this.userId) return;
     this.userId = next;
     if (this.getState().tourId) this.finish(false, 'app');
+    this.closeTip('app');
     this.stoppedThisSession.clear();
     this.storedSeen = {};
     // A new user starts a new session; their own cooldown is loaded with their seen tours.
@@ -461,6 +496,64 @@ export class TourEngine {
         console.error('[rn-smart-tour] failed to save storage', e);
       });
   }
+
+  // ---------------------------------------------------------------- tips
+
+  /** Whether the hotspot (at this version) was opened by this user. */
+  isHotspotSeen = (id: string, version?: number): boolean =>
+    !!this.getState().seen[hotspotSeenKey(id, version)];
+
+  /**
+   * Shows a hotspot's or Smart Tip's card next to its element (`handle`), if the element
+   * is visible and no tour is running. Replaces a tip that is open.
+   */
+  openTip = async (spec: TipSpec, handle: TargetHandle) => {
+    if (this.getState().tourId) return;
+    const token = ++this.tipToken;
+    const rect = await measureInWindow(handle.ref.current);
+    const visible = rect ? await this.visiblePart(handle, rect) : null;
+    if (token !== this.tipToken || !visible || this.getState().tourId) return;
+
+    this.closeTip('app');
+    cancelTimer(this.autoStartTimer);
+    this.tipRun = { id: createId(), startedAt: Date.now(), version: spec.version };
+    this.store.setState({
+      tip: {
+        id: spec.id,
+        kind: spec.kind,
+        title: spec.title,
+        description: spec.description,
+        rect: visible,
+        hostId: handle.host?.id ?? null,
+      },
+    });
+    this.track(spec.id, { type: 'tip_opened' }, this.tipRun.id, spec.kind);
+  };
+
+  /**
+   * Closes the open tip. Closing a hotspot's tip on purpose (Got it, a tap outside) marks
+   * the hotspot seen, so its dot doesn't show again.
+   */
+  closeTip = (reason: TipCloseReason = 'app') => {
+    const { tip } = this.getState();
+    this.tipToken++;
+    if (!tip) return;
+    const run = this.tipRun;
+    this.tipRun = null;
+    this.store.setState({ tip: null });
+    if (tip.kind === 'hotspot' && (reason === 'got_it' || reason === 'outside')) {
+      this.persistSeen({ ...this.storedSeen, [hotspotSeenKey(tip.id, run?.version)]: true });
+    }
+    if (run) {
+      this.track(
+        tip.id,
+        { type: 'tip_closed', reason, durationMs: Date.now() - run.startedAt },
+        run.id,
+        tip.kind,
+      );
+    }
+    if (reason !== 'tour') this.scheduleAutoStart();
+  };
 
   // ---------------------------------------------------------------- targets
 
@@ -594,6 +687,9 @@ export class TourEngine {
       }
       return;
     }
+
+    // A tour takes over from an open tip.
+    this.closeTip('tour');
 
     const running = this.getState();
     if (running.tourId && this.run) {
@@ -1131,7 +1227,7 @@ export class TourEngine {
 
   // ---------------------------------------------------------------- analytics
 
-  private track(tourId: string, body: TourEventBody, runId = this.run?.id) {
+  private track(tourId: string, body: TourEventBody, runId = this.run?.id, tourKind?: TourEvent['tourKind']) {
     const onEvent = this.onEvent;
     if (!onEvent) return;
     try {
@@ -1140,7 +1236,7 @@ export class TourEngine {
         eventId: createId(),
         runId: runId ?? createId(),
         tourId,
-        tourKind: this.tours[tourId]?.kind ?? 'tour',
+        tourKind: tourKind ?? this.tours[tourId]?.kind ?? 'tour',
         timestamp: Date.now(),
       } as TourEvent);
     } catch (e) {
@@ -1175,7 +1271,8 @@ export class TourEngine {
     cancelTimer(this.autoStartTimer);
     this.autoStartTimer = setTimeout(() => {
       const state = this.getState();
-      if (state.tourId) return;
+      // A tip is open: closing it looks again.
+      if (state.tourId || state.tip) return;
       // House rules for tours that start by themselves (tours the user starts are never held back).
       if (this.autoStartsThisSession >= this.maxAutoStartsPerSession) return;
       const wait = this.lastAutoEndedAt + this.autoStartCooldownMs - Date.now();
