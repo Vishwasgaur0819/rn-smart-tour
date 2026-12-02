@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.1.0 — 2026-12-02
+
+Stable release of 2.1, on the `latest` tag (`npm install rn-smart-tour`). Same code as 2.1.0-rc.3. No breaking API changes since 2.0.0.
+
+Piloted in a production enterprise React Native app (React Native 0.85, New Architecture, React Navigation 7) on an iPad (9th generation, iOS 27): screen tours, "How do I…?" walkthroughs through the drawer, screens, forms and popups, pause and resume, replay from the drawer. Every highlight was checked against its target's real position on the device with a probe, through drawer slides, scrolling, a scrolling calendar under a fixed header, and Resume. The example app was checked on an iOS simulator (React Native 0.88). Not yet checked on an Android device for 2.1.
+
+### Highlights since 2.0.0
+- **Per-user seen tours** (`userId`, `setUserId`) and **tour versions** (`version`) — see 2.1.0-rc.0.
+- **React Navigation drawer support**: `DrawerTourScope` and `useStartTourAfterDrawerClose`, driven by the drawer state (rc.2).
+- **Lists**: scroll containers inside each other, items not rendered yet (`scrollToIndex`), and `visibleInsets` for bars laid over a list (rc.0, rc.3).
+- **A highlight always matches what the user sees**: it is re-measured after a step appears, follows its target while the step is shown, covers only the target's visible part (window and scroll containers), and hides when the target is scrolled out of view (rc.1, rc.3).
+- **A target counts only when it is on screen**, for showing a step and for Resume, which continues from the latest step whose target is visible or can be scrolled back into view (rc.2, rc.3).
+- **Back only when it works**: `canGoBack` on the card props (rc.2).
+- **Accessibility**: screen reader announcements per step (`getStepAnnouncement`) and reduce motion (rc.0).
+- **Analytics**: `eventId` on every event.
+- **Android back button** handled ahead of screens' own handlers while a step is shown.
+
+### Upgrading from 2.0
+Nothing has to change. Things that behave differently:
+- A custom card (`renderTooltip`) should show Back with `canGoBack` instead of `!isFirstStep`; the built-in card does.
+- `PresentedStep.rect` (from `useTourState`) is the visible part of the target, not its full frame.
+- `resumeTour` applies a moment later: it measures the candidate steps' targets first.
+- A target entirely off screen (a closed drawer, a screen slid away) is no longer highlighted; its step waits for it.
+- Seen tours may be stored with a version number; 2.0 reads them as seen.
+
 ## 2.1.0-rc.3 — 2026-12-02
 
 Fixes from device testing (iPad 9th generation, iOS 27, React Native 0.85). Found: on a fill-in step pointing at the first day card of a scrolling calendar, scrolling moved the card under the screen's fixed header and the highlight was drawn over the header.
