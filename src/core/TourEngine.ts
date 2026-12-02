@@ -1,4 +1,6 @@
 import type {
+  Checklist,
+  ChecklistItem,
   StartTourOptions,
   StorageAdapter,
   TargetMeasurement as Rect,
@@ -91,6 +93,12 @@ export interface TipSpec {
   version?: number;
 }
 
+/** Where a checklist item's "done" is kept, next to the seen tours. */
+export const checklistItemKey = (checklistId: string, itemId: string) =>
+  `checklist:${checklistId}:item:${itemId}`;
+/** Where "the user hid this checklist" is kept. */
+export const checklistDismissedKey = (checklistId: string) => `checklist:${checklistId}:dismissed`;
+
 /** Where a hotspot's "seen" is kept, next to the seen tours (a new `version` is a new key). */
 export const hotspotSeenKey = (id: string, version = 1) => `hotspot:${id}@${version}`;
 
@@ -111,6 +119,8 @@ export interface TourEngineState {
   toursRevision: number;
   /** The open tip (a hotspot's or Smart Tip's card), if any. */
   tip: PresentedTip | null;
+  /** Changes when the app context or the checklists change (items with `when` are re-checked). */
+  contextRevision: number;
 }
 
 export interface TourEngineOptions {
@@ -135,6 +145,8 @@ export interface TourEngineOptions {
   onStartBlocked?: (tour: Tour, reason: string) => void;
   /** Analytics: called for everything that happens in a tour (see `TourEvent`). */
   onEvent?: (event: TourEvent) => void;
+  /** Checklists (e.g. "Getting started"), keyed by id. */
+  checklists?: Record<string, Checklist>;
 }
 
 /** A `TourEvent` without the fields the engine fills in. */
@@ -241,6 +253,7 @@ export class TourEngine {
   private lastAutoEndedAt = 0;
   private cooldownTimer?: ReturnType<typeof setTimeout>;
   private context: TourContext;
+  private checklists: Record<string, Checklist> = {};
   private reduceMotion = false;
   private onStartBlocked?: (tour: Tour, reason: string) => void;
   private onEvent?: (event: TourEvent) => void;
@@ -301,6 +314,7 @@ export class TourEngine {
     this.maxAutoStartsPerSession = options.maxAutoStartsPerSession ?? Infinity;
     this.autoStartCooldownMs = options.autoStartCooldownMs ?? 0;
     this.context = options.context ?? {};
+    this.checklists = options.checklists ?? {};
     this.reduceMotion = options.reduceMotion ?? false;
     this.onStartBlocked = options.onStartBlocked;
     this.onEvent = options.onEvent;
@@ -313,6 +327,7 @@ export class TourEngine {
       paused: false,
       toursRevision: 0,
       tip: null,
+      contextRevision: 0,
     });
   }
 
@@ -341,7 +356,14 @@ export class TourEngine {
     }
     if ('autoStartCooldownMs' in options) this.autoStartCooldownMs = options.autoStartCooldownMs ?? 0;
     if (options.reduceMotion !== undefined) this.reduceMotion = options.reduceMotion;
-    if (options.context !== undefined) this.context = options.context;
+    if (
+      (options.context !== undefined && options.context !== this.context) ||
+      (options.checklists !== undefined && options.checklists !== this.checklists)
+    ) {
+      if (options.context !== undefined) this.context = options.context;
+      if (options.checklists !== undefined) this.checklists = options.checklists;
+      this.store.setState({ contextRevision: this.getState().contextRevision + 1 });
+    }
     if ('onStartBlocked' in options) this.onStartBlocked = options.onStartBlocked;
     if ('onEvent' in options) this.onEvent = options.onEvent;
     if (options.tours && options.tours !== this.tours) {
@@ -497,6 +519,88 @@ export class TourEngine {
       });
   }
 
+  // ---------------------------------------------------------------- checklists
+
+  getChecklist = (id: string): Checklist | null => this.checklists[id] ?? null;
+
+  /** The checklist's items whose `when` passes now. */
+  getChecklistItems = (id: string): ChecklistItem[] => {
+    const checklist = this.checklists[id];
+    if (!checklist) return [];
+    return checklist.items.filter(item => {
+      if (!item.when) return true;
+      try {
+        return !!item.when(this.context);
+      } catch (e) {
+        console.error('[rn-smart-tour] checklist item when() failed', e);
+        return true;
+      }
+    });
+  };
+
+  isChecklistItemDone = (checklistId: string, itemId: string): boolean =>
+    !!this.getState().seen[checklistItemKey(checklistId, itemId)];
+
+  /** Ticks a checklist item off, e.g. when the app knows the user did the task. */
+  completeChecklistItem = (
+    checklistId: string,
+    itemId: string,
+    trigger: 'tour' | 'event' | 'app' = 'app',
+  ) => {
+    this.whenStorageReady(() => {
+      const checklist = this.checklists[checklistId];
+      if (!checklist?.items.some(item => item.id === itemId)) return;
+      const key = checklistItemKey(checklistId, itemId);
+      if (this.storedSeen[key]) return;
+      this.persistSeen({ ...this.storedSeen, [key]: true });
+
+      const items = this.getChecklistItems(checklistId);
+      const done = items.filter(item => this.storedSeen[checklistItemKey(checklistId, item.id)]).length;
+      const runId = createId();
+      this.track(
+        checklistId,
+        { type: 'checklist_item_completed', itemId, trigger, done, total: items.length },
+        runId,
+        'checklist',
+      );
+      if (items.length > 0 && done === items.length) {
+        this.track(checklistId, { type: 'checklist_completed', total: items.length }, runId, 'checklist');
+      }
+    });
+  };
+
+  /** The user hid the checklist (kept per user). */
+  dismissChecklist = (checklistId: string) => {
+    this.whenStorageReady(() => {
+      if (!this.checklists[checklistId] || this.storedSeen[checklistDismissedKey(checklistId)]) return;
+      this.persistSeen({ ...this.storedSeen, [checklistDismissedKey(checklistId)]: true });
+      const items = this.getChecklistItems(checklistId);
+      const done = items.filter(item => this.storedSeen[checklistItemKey(checklistId, item.id)]).length;
+      this.track(
+        checklistId,
+        { type: 'checklist_dismissed', done, total: items.length },
+        createId(),
+        'checklist',
+      );
+    });
+  };
+
+  /** Clears a checklist's progress and shows it again. */
+  resetChecklist = (checklistId: string) => {
+    this.whenStorageReady(() => {
+      const prefix = `checklist:${checklistId}:`;
+      const next = { ...this.storedSeen };
+      let changed = false;
+      for (const key of Object.keys(next)) {
+        if (key.startsWith(prefix)) {
+          delete next[key];
+          changed = true;
+        }
+      }
+      if (changed) this.persistSeen(next);
+    });
+  };
+
   // ---------------------------------------------------------------- tips
 
   /** Whether the hotspot (at this version) was opened by this user. */
@@ -610,6 +714,12 @@ export class TourEngine {
 
   /** The app reports something happened; moves on if the current step waits for it. */
   emit = (event: string) => {
+    // Checklist items done by the user themselves (whether or not a tour is running).
+    for (const checklist of Object.values(this.checklists)) {
+      for (const item of checklist.items) {
+        if (item.completeOnEvent === event) this.completeChecklistItem(checklist.id, item.id, 'event');
+      }
+    }
     const advanceOn = this.currentStep()?.advanceOn;
     if (!this.getState().paused && typeof advanceOn === 'object' && advanceOn.event === event) {
       this.nextStep();
@@ -1221,6 +1331,16 @@ export class TourEngine {
     this.store.setState({ tourId: null, stepIndex: 0, presented: null, paused: false });
     if (markAsSeen) {
       this.persistSeen({ ...this.storedSeen, [tourId]: this.tours[tourId]?.version ?? true });
+    }
+    if (outcome === 'completed') {
+      // Checklist items whose walkthrough this was.
+      for (const checklist of Object.values(this.checklists)) {
+        for (const item of checklist.items) {
+          if (item.tourId === tourId && item.completeOnTour !== false) {
+            this.completeChecklistItem(checklist.id, item.id, 'tour');
+          }
+        }
+      }
     }
     this.scheduleAutoStart();
   }

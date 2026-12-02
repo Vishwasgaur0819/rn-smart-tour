@@ -3,7 +3,7 @@ import { AppState, Dimensions, Keyboard } from 'react-native';
 import { isTourEngine } from '../core/controller';
 import type { TourController } from '../core/controller';
 import { TourEngine } from '../core/TourEngine';
-import type { StorageAdapter, Tour, TourContext, TourEvent } from '../types';
+import type { Checklist, StorageAdapter, Tour, TourContext, TourEvent } from '../types';
 import { useReduceMotionEnabled, useScreenReaderEnabled } from './accessibility';
 import { TourAccessibilityContext, TourEngineContext, TourOverlayConfigContext } from './context';
 import { TourOverlay } from './TourOverlay';
@@ -38,6 +38,8 @@ interface CommonProps extends TourOverlayProps {
    * Default: no limit.
    */
   maxAutoStartsPerSession?: number;
+  /** Checklists (e.g. "Getting started"), keyed by id. Read them with `useChecklist`. */
+  checklists?: Record<string, Checklist>;
   /**
    * After a tour that started by itself ends, wait at least this long (ms) before the next
    * one starts by itself — kept across app restarts, per user. Default: 0.
@@ -93,6 +95,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({
   userId,
   maxAutoStartsPerSession,
   autoStartCooldownMs,
+  checklists,
 }) => {
   const [engine] = useState(() => {
     if (!controller)
@@ -103,6 +106,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({
         missingTargetTimeoutMs,
         maxAutoStartsPerSession,
         autoStartCooldownMs,
+        checklists,
       });
     if (!isTourEngine(controller))
       throw new Error('TourProvider: `controller` must come from createTourController');
@@ -119,6 +123,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({
       ...(onEvent && { onEvent }),
       ...(maxAutoStartsPerSession !== undefined && { maxAutoStartsPerSession }),
       ...(autoStartCooldownMs !== undefined && { autoStartCooldownMs }),
+      ...(checklists !== undefined && { checklists }),
     });
   }, [
     engine,
@@ -129,6 +134,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({
     onEvent,
     maxAutoStartsPerSession,
     autoStartCooldownMs,
+    checklists,
   ]);
 
   // Before the storage load below on mount, so the first load is already the user's.

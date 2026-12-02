@@ -19,6 +19,8 @@ export {
 } from './react/TourOverlay';
 export { TourOverlayHost } from './react/TourOverlayHost';
 export { TourHotspot, TourSmartTip } from './react/TourTip';
+export { TourChecklist, useChecklist } from './react/TourChecklist';
+export type { ChecklistState, TourChecklistProps } from './react/TourChecklist';
 export type { TourHotspotProps, TourSmartTipProps } from './react/TourTip';
 export type { TourOverlayHostProps } from './react/TourOverlayHost';
 export type { ResumeChipProps, TourOverlayProps } from './react/TourOverlay';

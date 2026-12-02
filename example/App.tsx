@@ -28,6 +28,7 @@ import {
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import {
   scrollToIndexFailedHandler,
+  TourChecklist,
   TourHotspot,
   TourOverlayHost,
   TourSmartTip,
@@ -37,7 +38,7 @@ import {
   TourTarget,
   useTour,
 } from 'rn-smart-tour';
-import type { StorageAdapter, Tour, TourEvent } from 'rn-smart-tour';
+import type { Checklist, StorageAdapter, Tour, TourEvent } from 'rn-smart-tour';
 import { NavigationTourScope } from 'rn-smart-tour/react-navigation';
 
 type RootStack = {
@@ -206,6 +207,19 @@ const TOURS: Record<string, Tour> = {
         description: 'The next step points at nothing.',
       },
       { targetId: 'does-not-exist', title: 'Never shown', description: '' },
+    ],
+  },
+};
+
+/** A checklist: each item opens a tour and is ticked off when that tour is completed. */
+const CHECKLISTS: Record<string, Checklist> = {
+  demos: {
+    id: 'demos',
+    title: 'Try the demos',
+    items: [
+      { id: 'welcome', title: 'Take the welcome tour', tourId: 'welcome' },
+      { id: 'scroll', title: 'See auto-scroll', description: 'The list scrolls to row 25.', tourId: 'scroll' },
+      { id: 'details', title: 'Open the details screen', tourId: 'openDetails' },
     ],
   },
 };
@@ -384,6 +398,7 @@ const HomeScreen = () => {
             </TourTarget>
           </TourHotspot>
         </View>
+        <TourChecklist id="demos" style={styles.checklist} />
         {/* A Smart Tip: an "i" that is always there. */}
         <View style={styles.tipRow}>
           <Text>Remark</Text>
@@ -590,6 +605,7 @@ export default function App() {
           tours={TOURS}
           storageAdapter={storage}
           userId={userId}
+          checklists={CHECKLISTS}
           missingTargetTimeoutMs={2000}
           onEvent={logTourEvent}
         >
@@ -618,6 +634,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 22, fontWeight: '700', color: '#1b1f24' },
   status: { paddingBottom: 4, color: '#57606a' },
+  checklist: { marginHorizontal: 16, marginBottom: 8 },
   tipRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   controls: { gap: 12, paddingBottom: 12 },
   content: { padding: 16, gap: 12 },

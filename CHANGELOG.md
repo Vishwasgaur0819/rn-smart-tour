@@ -4,7 +4,7 @@ All notable changes to this project are documented here. This project follows [S
 
 ## 2.2.0-rc.0 — 2026-12-02
 
-2.2 adds lighter ways to guide users, and house rules for tours that start by themselves. No breaking changes; with the new options left out, nothing behaves differently.
+2.2 adds lighter ways to guide users (hotspots, Smart Tips, checklists), and house rules for tours that start by themselves. No breaking changes; with the new options left out, nothing behaves differently.
 
 ### Added
 - **`maxAutoStartsPerSession`** on `TourProvider` / `createTourController`: at most this many tours start by themselves (`autoStart`) per app session (a new user via `setUserId` starts a new session). Default: no limit.
@@ -19,6 +19,10 @@ Tours started with `startTour` (a Help button, "App Tour", "How do I…?") are n
 - Analytics: `tip_opened` and `tip_closed` (`reason`: `got_it`, `outside`, `tour`, `app`, `target_gone`), with `tourKind` `'hotspot'` or `'smartTip'` and the tip's id as `tourId`. `TourEvent['tourKind']` gained these two values.
 - Engine / controller: `openTip`, `closeTip`, `isHotspotSeen`; state `tip`.
 - Example app: a hotspot on Help and a Smart Tip next to "Remark".
+- **Checklists**: `checklists` on `TourProvider` / `createTourController`, `useChecklist(id)` and a basic `<TourChecklist id>` card. Items can open a walkthrough (`tourId`) and are ticked off when it is completed (not skipped; `completeOnTour: false` to opt out), when the app reports the real task (`completeOnEvent`, via `emit`, with or without a tour running), or by `completeChecklistItem`. Items can have `when`. Progress and "hidden" are kept per user with the seen tours; calls made before they load are queued. `dismissChecklist` / `resetChecklist`. `useChecklist` re-renders only when that checklist's progress changes.
+- Analytics: `checklist_item_completed` (`itemId`, `trigger`, `done`, `total`), `checklist_completed`, `checklist_dismissed`, with `tourKind: 'checklist'`.
+- State `contextRevision`: changes when the app `context` or the checklists change.
+- Example app: a "Try the demos" checklist.
 
 ## 2.1.0 — 2026-12-02
 

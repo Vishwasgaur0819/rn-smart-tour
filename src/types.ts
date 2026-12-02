@@ -106,6 +106,39 @@ export interface Tour {
   canStart?: (context: TourContext) => boolean | string;
 }
 
+/** One task of a checklist, e.g. "Apply for leave". */
+export interface ChecklistItem {
+  id: string;
+  title: string;
+  description?: string;
+  /** The walkthrough (or tour) that shows how; completing it ticks the item off. */
+  tourId?: string;
+  /**
+   * An app event (`emit`) that ticks the item off, e.g. `'leaveSubmitted'` when the user
+   * did the task themselves.
+   */
+  completeOnEvent?: string;
+  /**
+   * Whether completing `tourId` ticks the item off. Default true; set false when only
+   * the real task (`completeOnEvent`, `completeChecklistItem`) should count.
+   */
+  completeOnTour?: boolean;
+  /** Show the item only when this returns true (e.g. managers only). */
+  when?: (context: TourContext) => boolean;
+}
+
+/** A list of tasks with progress, e.g. a new joiner's "Getting started". */
+export interface Checklist {
+  id: string;
+  title?: string;
+  items: ChecklistItem[];
+}
+
+/** A checklist item with whether it's done, as `useChecklist` returns it. */
+export interface ChecklistItemState extends ChecklistItem {
+  done: boolean;
+}
+
 export interface StorageAdapter {
   getItem: (key: string) => Promise<string | null> | string | null;
   setItem: (key: string, value: string) => Promise<void> | void;
@@ -194,8 +227,8 @@ export type TourEvent = {
   runId: string;
   /** The tour's id, or for `tip_*` events the hotspot's / Smart Tip's id. */
   tourId: string;
-  /** `'hotspot'` / `'smartTip'` for `tip_*` events. */
-  tourKind: 'tour' | 'walkthrough' | TipKind;
+  /** `'hotspot'` / `'smartTip'` for `tip_*` events, `'checklist'` for `checklist_*` events. */
+  tourKind: 'tour' | 'walkthrough' | TipKind | 'checklist';
   /** When it happened (ms since epoch). */
   timestamp: number;
 } & (
@@ -254,6 +287,27 @@ export type TourEvent = {
   | {
       /** A hotspot or Smart Tip was tapped and its tip shown. */
       type: 'tip_opened';
+    }
+  | {
+      /** A checklist item was ticked off (`tourId` is the checklist's id). */
+      type: 'checklist_item_completed';
+      itemId: string;
+      /** Its walkthrough was completed, the app reported its event, or the app called `completeChecklistItem`. */
+      trigger: 'tour' | 'event' | 'app';
+      /** Items done (of `total`) after this one. */
+      done: number;
+      total: number;
+    }
+  | {
+      /** Every item of a checklist is done. */
+      type: 'checklist_completed';
+      total: number;
+    }
+  | {
+      /** The user hid a checklist. */
+      type: 'checklist_dismissed';
+      done: number;
+      total: number;
     }
   | {
       /** A tip was closed. A hotspot's tip closed with `'got_it'` or `'outside'` marks it seen. */

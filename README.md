@@ -397,7 +397,32 @@ import { TourSmartTip } from 'rn-smart-tour';
 
 Both cards follow the same rules as steps: drawn beside the visible part of the element, inside a popup when the element is in one (`TourOverlayHost`), announced to screen readers. Draw your own card with `renderTip` on the provider. A tour that starts closes an open tip; a tour that would start by itself waits until the tip is closed. Analytics: `tip_opened` and `tip_closed` (with `reason`), `tourKind: 'hotspot' | 'smartTip'`.
 
-### 14. Accessibility
+### 14. Checklists (Optional)
+A "Getting started" list of tasks with progress, e.g. for a new joiner's first week. Each item can open its walkthrough, and is ticked off when the user actually does the task:
+
+```tsx
+const CHECKLISTS = {
+  start: {
+    id: 'start',
+    title: 'Getting started',
+    items: [
+      // Ticked off when the walkthrough is completed (not just seen: skipping doesn't count)…
+      { id: 'leave', title: 'Apply for leave', tourId: 'applyLeave', completeOnEvent: 'leaveSubmitted' },
+      // …or only when the app reports the real task with emit('mtpSubmitted').
+      { id: 'mtp', title: 'Submit your MTP', tourId: 'submitMtp', completeOnTour: false, completeOnEvent: 'mtpSubmitted' },
+      { id: 'team', title: 'Review your team', when: ctx => !!ctx.isManager },
+    ],
+  },
+};
+
+<TourProvider tours={TOURS} checklists={CHECKLISTS}>
+  …
+  <TourChecklist id="start" />   {/* a basic card; or draw your own with useChecklist */}
+```
+
+`useChecklist(id)` returns the items (each with `done`), `done` / `total`, `isComplete`, `dismissed`, `ready`, and `startItem`, `completeItem`, `dismiss`, `reset` — draw your own card with it. It re-renders only when that checklist's progress changes. The app can also tick an item off with `completeChecklistItem(checklistId, itemId)` on the controller. Progress and "hidden" are kept per user with the seen tours. Analytics: `checklist_item_completed` (with `trigger` and `done` / `total`), `checklist_completed`, `checklist_dismissed`, with `tourKind: 'checklist'`.
+
+### 15. Accessibility
 Works with VoiceOver and TalkBack and the system "reduce motion" setting, with nothing to set up:
 
 - **Each step is announced** when it appears (once per step, not again when it is re-measured): title, description, what to do on an action step, and "Step 2 of 5". This also covers custom cards. To translate or change it, pass `getStepAnnouncement`; return `null` to say nothing for a step:
@@ -476,9 +501,10 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 | `onEvent` | `(event: TourEvent) => void` | — | Analytics: every start, step shown, completion, exit (and why), block, pause, resume and missing target. See [Analytics](#12-analytics-optional). |
 | `renderResumeChip` | `(props: ResumeChipProps) => ReactNode` | built-in chip | Draws the "Resume" chip shown while a tour is paused (`tour`, `resume`, `dismiss`). |
 | `highlightColor` | `string` | `'#FFFFFF'` | Ring around an element the user should tap. |
-| `getStepAnnouncement` | `(props: TourTooltipProps) => string \| null` | `defaultStepAnnouncement` | What screen readers say when a step appears. See [Accessibility](#14-accessibility). |
+| `getStepAnnouncement` | `(props: TourTooltipProps) => string \| null` | `defaultStepAnnouncement` | What screen readers say when a step appears. See [Accessibility](#15-accessibility). |
 | `renderTip` | `(props: TourTipProps) => ReactNode` | built-in card | Draws a hotspot's / Smart Tip's card (`id`, `kind`, `title`, `description`, `close`). |
 | `hotspotColor` | `string` | `'#2563EB'` | Colour of hotspot dots and the default Smart Tip icon. |
+| `checklists` | `Record<string, Checklist>` | — | Checklists (e.g. "Getting started"). See [Checklists](#14-checklists-optional). |
 
 ### Tour Configuration
 | Property | Type | Description |

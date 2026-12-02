@@ -1,6 +1,6 @@
 import { TourEngine } from './TourEngine';
 import type { TourEngineState } from './TourEngine';
-import type { StartTourOptions, StorageAdapter, Tour, TourContext, TourEvent } from '../types';
+import type { Checklist, StartTourOptions, StorageAdapter, Tour, TourContext, TourEvent } from '../types';
 
 /** Tour actions and state, usable outside React (deep links, push notification handlers, …). */
 export interface TourController {
@@ -14,6 +14,12 @@ export interface TourController {
   emit: (event: string) => void;
   pauseTour: () => void;
   resumeTour: () => void;
+  /** Ticks a checklist item off (e.g. the app knows the user did the task). */
+  completeChecklistItem: (checklistId: string, itemId: string) => void;
+  /** Hides a checklist for this user. */
+  dismissChecklist: (checklistId: string) => void;
+  /** Clears a checklist's progress and shows it again. */
+  resetChecklist: (checklistId: string) => void;
   /** Switch whose seen tours are used, e.g. on sign-in and sign-out. Ends a running tour unseen. */
   setUserId: (userId: string | null) => void;
   getState: () => TourEngineState;
@@ -34,6 +40,8 @@ export interface TourControllerOptions {
   maxAutoStartsPerSession?: number;
   /** See `TourProvider`'s `autoStartCooldownMs`. */
   autoStartCooldownMs?: number;
+  /** Checklists, keyed by id. */
+  checklists?: Record<string, Checklist>;
   context?: TourContext;
   onStartBlocked?: (tour: Tour, reason: string) => void;
   /** Analytics: called for everything that happens in a tour (see `TourEvent`). */
@@ -57,6 +65,7 @@ export function createTourController({
   missingTargetTimeoutMs,
   maxAutoStartsPerSession,
   autoStartCooldownMs,
+  checklists,
   context,
   onStartBlocked,
   onEvent,
@@ -68,6 +77,7 @@ export function createTourController({
     missingTargetTimeoutMs,
     maxAutoStartsPerSession,
     autoStartCooldownMs,
+    checklists,
     context,
     onStartBlocked,
     onEvent,
