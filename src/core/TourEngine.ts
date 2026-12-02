@@ -93,6 +93,13 @@ export interface TourEngineOptions {
   /** The user asked for less motion (system setting): scroll targets into view without animating. */
   reduceMotion?: boolean;
   autoStartDelayMs?: number;
+  /** Tours that start by themselves (`autoStart`), at most this many per app session. Default: no limit. */
+  maxAutoStartsPerSession?: number;
+  /**
+   * After a tour that started by itself ends, wait at least this long (ms) before the
+   * next one starts by itself. Kept across app restarts (with the seen tours). Default: 0.
+   */
+  autoStartCooldownMs?: number;
   /** App state for `canStart` and step `when`. */
   context?: TourContext;
   /** A tour's `canStart` refused a start requested with `startTour` (not auto-start). */
@@ -120,6 +127,9 @@ export const PRESS_SLOP = 10;
 export const STORAGE_KEY = '@rn-dap:seen_tours';
 /** Seen tours of one user. */
 export const userStorageKey = (userId: string) => `${STORAGE_KEY}:user:${userId}`;
+/** When a tour that started by itself last ended, for `autoStartCooldownMs` (per user, like the seen tours). */
+export const autoStartStateKey = (userId: string | null) =>
+  `${userId === null ? STORAGE_KEY : userStorageKey(userId)}:auto`;
 /** Set once the device's seen tours have been copied to a user, so only the first user inherits them. */
 export const MIGRATED_KEY = `${STORAGE_KEY}:migrated`;
 
@@ -137,6 +147,15 @@ const parseStoredSeen = (raw: string | null): StoredSeen | null => {
     if (value === true || (typeof value === 'number' && Number.isFinite(value))) stored[id] = value;
   }
   return stored;
+};
+
+const readLastAutoEndedAt = (raw: string | null): number => {
+  try {
+    const value = raw ? JSON.parse(raw)?.lastEndedAt : 0;
+    return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  } catch {
+    return 0;
+  }
 };
 
 /** Seen if the version seen (`true` = 1) is at least the tour's (none = 1). */
@@ -185,13 +204,20 @@ export class TourEngine {
   private storage?: StorageAdapter;
   private missingTargetTimeoutMs: number;
   private autoStartDelayMs: number;
+  private maxAutoStartsPerSession = Infinity;
+  private autoStartCooldownMs = 0;
+  /** Tours started by themselves since the app started (or the user changed). */
+  private autoStartsThisSession = 0;
+  /** When the last tour that started by itself ended (ms since epoch; 0: never). */
+  private lastAutoEndedAt = 0;
+  private cooldownTimer?: ReturnType<typeof setTimeout>;
   private context: TourContext;
   private reduceMotion = false;
   private onStartBlocked?: (tour: Tour, reason: string) => void;
   private onEvent?: (event: TourEvent) => void;
 
   /** The running tour's run, for analytics. */
-  private run: { id: string; startedAt: number } | null = null;
+  private run: { id: string; startedAt: number; auto: boolean } | null = null;
   /** The step token whose step_shown event was sent (re-presenting the same step sends none). */
   private shownToken = -1;
 
@@ -239,6 +265,8 @@ export class TourEngine {
     this.userId = options.userId ?? null;
     this.missingTargetTimeoutMs = options.missingTargetTimeoutMs ?? DEFAULT_MISSING_TARGET_TIMEOUT_MS;
     this.autoStartDelayMs = options.autoStartDelayMs ?? DEFAULT_AUTO_START_DELAY_MS;
+    this.maxAutoStartsPerSession = options.maxAutoStartsPerSession ?? Infinity;
+    this.autoStartCooldownMs = options.autoStartCooldownMs ?? 0;
     this.context = options.context ?? {};
     this.reduceMotion = options.reduceMotion ?? false;
     this.onStartBlocked = options.onStartBlocked;
@@ -274,6 +302,10 @@ export class TourEngine {
     if (options.missingTargetTimeoutMs !== undefined)
       this.missingTargetTimeoutMs = options.missingTargetTimeoutMs;
     if (options.autoStartDelayMs !== undefined) this.autoStartDelayMs = options.autoStartDelayMs;
+    if ('maxAutoStartsPerSession' in options) {
+      this.maxAutoStartsPerSession = options.maxAutoStartsPerSession ?? Infinity;
+    }
+    if ('autoStartCooldownMs' in options) this.autoStartCooldownMs = options.autoStartCooldownMs ?? 0;
     if (options.reduceMotion !== undefined) this.reduceMotion = options.reduceMotion;
     if (options.context !== undefined) this.context = options.context;
     if ('onStartBlocked' in options) this.onStartBlocked = options.onStartBlocked;
@@ -314,6 +346,10 @@ export class TourEngine {
     if (this.getState().tourId) this.finish(false, 'app');
     this.stoppedThisSession.clear();
     this.storedSeen = {};
+    // A new user starts a new session; their own cooldown is loaded with their seen tours.
+    this.autoStartsThisSession = 0;
+    this.lastAutoEndedAt = 0;
+    cancelTimer(this.cooldownTimer);
     if (!this.storage) {
       // Nothing is kept between users without storage.
       this.store.setState({ seen: {} });
@@ -334,8 +370,13 @@ export class TourEngine {
     const userId = this.userId;
 
     let stored: StoredSeen = {};
+    let lastAutoEndedAt = 0;
     try {
       stored = (await this.readStoredSeen(adapter, userId)) ?? {};
+      // Only read when a quiet gap is used (no extra storage read otherwise).
+      if (this.autoStartCooldownMs > 0) {
+        lastAutoEndedAt = readLastAutoEndedAt(await adapter.getItem(autoStartStateKey(userId)));
+      }
     } catch (e) {
       console.error('[rn-smart-tour] failed to load storage', e);
     }
@@ -343,6 +384,7 @@ export class TourEngine {
     if (generation !== this.loadGeneration) return;
 
     this.storedSeen = stored;
+    this.lastAutoEndedAt = lastAutoEndedAt;
     this.store.setState({ seen: this.deriveSeen(), storageReady: true });
     const ops = this.pendingOps;
     this.pendingOps = [];
@@ -404,6 +446,20 @@ export class TourEngine {
           console.error('[rn-smart-tour] failed to save storage', e);
         });
     }
+  }
+
+  /** A tour that started by itself has ended: the cooldown runs from now. */
+  private recordAutoEnd() {
+    this.lastAutoEndedAt = Date.now();
+    const adapter = this.storage;
+    if (!adapter || this.autoStartCooldownMs <= 0) return;
+    const key = autoStartStateKey(this.userId);
+    const value = JSON.stringify({ lastEndedAt: this.lastAutoEndedAt });
+    Promise.resolve()
+      .then(() => adapter.setItem(key, value))
+      .catch(e => {
+        console.error('[rn-smart-tour] failed to save storage', e);
+      });
   }
 
   // ---------------------------------------------------------------- targets
@@ -547,9 +603,11 @@ export class TourEngine {
         stepIndex: running.stepIndex,
         durationMs: Date.now() - this.run.startedAt,
       });
+      if (this.run.auto) this.recordAutoEnd();
     }
 
-    this.run = { id: createId(), startedAt: Date.now() };
+    if (isAutoStart) this.autoStartsThisSession++;
+    this.run = { id: createId(), startedAt: Date.now(), auto: isAutoStart };
     this.store.setState({ tourId, stepIndex: firstStep, presented: null, paused: false });
     this.track(tourId, {
       type: 'tour_started',
@@ -735,6 +793,7 @@ export class TourEngine {
     this.stepToken++;
     this.clearStepTimers();
     cancelTimer(this.autoStartTimer);
+    cancelTimer(this.cooldownTimer);
   }
 
   // ---------------------------------------------------------------- step lifecycle
@@ -1056,6 +1115,7 @@ export class TourEngine {
           ? { type: 'tour_completed', durationMs }
           : { type: 'tour_exited', reason: outcome, stepIndex, durationMs },
       );
+      if (this.run.auto) this.recordAutoEnd();
     }
     this.run = null;
 
@@ -1116,7 +1176,21 @@ export class TourEngine {
     this.autoStartTimer = setTimeout(() => {
       const state = this.getState();
       if (state.tourId) return;
-      for (const id of Object.keys(this.tours)) {
+      // House rules for tours that start by themselves (tours the user starts are never held back).
+      if (this.autoStartsThisSession >= this.maxAutoStartsPerSession) return;
+      const wait = this.lastAutoEndedAt + this.autoStartCooldownMs - Date.now();
+      if (wait > 0) {
+        // Look again once the quiet gap is over.
+        cancelTimer(this.cooldownTimer);
+        this.cooldownTimer = setTimeout(() => this.scheduleAutoStart(), wait);
+        return;
+      }
+      // Most important first; equal priority keeps the order of `tours`.
+      const ids = Object.keys(this.tours)
+        .map((id, order) => ({ id, order, priority: this.tours[id].priority ?? 0 }))
+        .sort((a, b) => b.priority - a.priority || a.order - b.order)
+        .map(entry => entry.id);
+      for (const id of ids) {
         const tour = this.tours[id];
         if (!tour.autoStart || state.seen[id] || this.stoppedThisSession.has(id)) continue;
         // Starts when the first shown step with a target is on screen (centred intro

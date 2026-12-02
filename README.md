@@ -232,6 +232,18 @@ Each user's seen tours are stored separately. When `userId` changes (sign-in, si
 
 **Show a changed tour again.** Give a tour a `version` and raise it when its content changes enough to show again. A tour is seen only if the version the user saw is at least the current one. A tour without `version` counts as version 1, so adding `version: 1` changes nothing and `version: 2` shows it once more.
 
+**Not too many at once.** With several tours set to `autoStart`, a user can get one right after another. Set house rules for tours that start by themselves (tours started with `startTour`, e.g. from a Help button, are never held back):
+
+```tsx
+<TourProvider
+  tours={TOURS}
+  maxAutoStartsPerSession={1}          // at most one per app session
+  autoStartCooldownMs={10 * 60 * 1000} // then a 10-minute quiet gap (kept across restarts)
+>
+```
+
+When several could start, the one with the highest `priority` goes first (`{ id: 'dashboard', autoStart: true, priority: 10, … }`); equal priorities keep the order of `tours`. The quiet gap counts from when the last automatic tour ended, however it ended, and is stored per user with the seen tours (only when it is set). A new user (`setUserId`) starts a new session.
+
 ### 8. Your Own Tooltip Card (Optional)
 Render the card with your design system and theme. It is placed beside the target for you (below by default, flipping above when there's no room), using its measured height.
 
@@ -425,6 +437,8 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 | `storageAdapter` | `StorageAdapter` | — | Persists seen tours (AsyncStorage, MMKV, …). Read once on mount. |
 | `userId` | `string \| null` | — | The signed-in user: each user has their own seen tours. Changing it ends a running tour (unseen) and loads the new user's. See [Remember Seen Tours](#7-remember-seen-tours-optional). |
 | `missingTargetTimeoutMs` | `number` | `3000` | How long a step waits for its target. |
+| `maxAutoStartsPerSession` | `number` | no limit | Tours that start by themselves (`autoStart`): at most this many per app session. `startTour` is never held back. |
+| `autoStartCooldownMs` | `number` | `0` | After a tour that started by itself ends, wait this long before the next one starts by itself. Kept across restarts, per user. |
 | `controller` | `TourController` | — | From `createTourController`, instead of `tours` / `storageAdapter`. |
 | `renderTooltip` | `(props: TourTooltipProps) => ReactNode` | built-in card | Draws the tooltip card. Receives the step, its index and count, and `next` / `prev` / `skip`. |
 | `tooltipWidth` | `number` | `280` | Card width (capped to the screen). |
@@ -443,6 +457,7 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 |:---|:---|:---|
 | `id` | `string` | Unique identifier for caching. |
 | `autoStart` | `boolean` | Start the first time the first step with a target appears. |
+| `priority` | `number` | When several tours could start by themselves, the highest starts first. Default `0`. |
 | `version` | `number` | Content version (from 1). Raise it to show a changed tour again to users who saw an older one. |
 | `steps` | `TourStep[]` | Sequence of highlight steps. |
 | `kind` | `'tour' \| 'walkthrough'` | Walkthroughs pause on a missing target and say "Exit". Default `'tour'`. |

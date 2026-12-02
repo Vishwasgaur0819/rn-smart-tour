@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.2.0-rc.0 — 2026-12-02
+
+First part of 2.2: house rules for tours that start by themselves. No breaking changes; with the new options left out, nothing behaves differently.
+
+### Added
+- **`maxAutoStartsPerSession`** on `TourProvider` / `createTourController`: at most this many tours start by themselves (`autoStart`) per app session (a new user via `setUserId` starts a new session). Default: no limit.
+- **`autoStartCooldownMs`**: after a tour that started by itself ends — finished, skipped, ended for a missing target, or replaced by a tour the user opened — wait this long before the next one starts by itself; the next one starts on its own once the gap is over. The time is stored per user next to the seen tours (`<seen tours key>:auto`), so it survives app restarts; it is only read and written when the option is set. Default: 0.
+- **`priority`** on a tour: when several tours could start by themselves, the highest goes first; equal priorities keep the order of `tours`.
+
+Tours started with `startTour` (a Help button, "App Tour", "How do I…?") are never held back by these rules, and don't start the quiet gap.
+
 ## 2.1.0 — 2026-12-02
 
 Stable release of 2.1, on the `latest` tag (`npm install rn-smart-tour`). Same code as 2.1.0-rc.3. No breaking API changes since 2.0.0.

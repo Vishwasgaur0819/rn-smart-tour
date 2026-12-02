@@ -30,6 +30,10 @@ export interface TourControllerOptions {
    */
   userId?: string | null;
   missingTargetTimeoutMs?: number;
+  /** See `TourProvider`'s `maxAutoStartsPerSession`. */
+  maxAutoStartsPerSession?: number;
+  /** See `TourProvider`'s `autoStartCooldownMs`. */
+  autoStartCooldownMs?: number;
   context?: TourContext;
   onStartBlocked?: (tour: Tour, reason: string) => void;
   /** Analytics: called for everything that happens in a tour (see `TourEvent`). */
@@ -51,6 +55,8 @@ export function createTourController({
   storageAdapter,
   userId,
   missingTargetTimeoutMs,
+  maxAutoStartsPerSession,
+  autoStartCooldownMs,
   context,
   onStartBlocked,
   onEvent,
@@ -60,6 +66,8 @@ export function createTourController({
     storage: storageAdapter,
     userId,
     missingTargetTimeoutMs,
+    maxAutoStartsPerSession,
+    autoStartCooldownMs,
     context,
     onStartBlocked,
     onEvent,

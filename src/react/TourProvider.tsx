@@ -33,6 +33,17 @@ interface CommonProps extends TourOverlayProps {
    */
   missingTargetTimeoutMs?: number;
   /**
+   * Tours that start by themselves (`autoStart`): at most this many per app session.
+   * Tours started with `startTour` (a Help button, App Tour…) are never held back.
+   * Default: no limit.
+   */
+  maxAutoStartsPerSession?: number;
+  /**
+   * After a tour that started by itself ends, wait at least this long (ms) before the next
+   * one starts by itself — kept across app restarts, per user. Default: 0.
+   */
+  autoStartCooldownMs?: number;
+  /**
    * The signed-in user, so each user on a shared device has their own seen tours
    * (with a `storageAdapter`). Change it on sign-in / sign-out: a running tour ends
    * unseen and the new user's seen tours are loaded. The first user on a device that
@@ -78,10 +89,19 @@ export const TourProvider: React.FC<TourProviderProps> = ({
   onStartBlocked,
   onEvent,
   userId,
+  maxAutoStartsPerSession,
+  autoStartCooldownMs,
 }) => {
   const [engine] = useState(() => {
     if (!controller)
-      return new TourEngine({ tours: tours ?? {}, storage: storageAdapter, userId, missingTargetTimeoutMs });
+      return new TourEngine({
+        tours: tours ?? {},
+        storage: storageAdapter,
+        userId,
+        missingTargetTimeoutMs,
+        maxAutoStartsPerSession,
+        autoStartCooldownMs,
+      });
     if (!isTourEngine(controller))
       throw new Error('TourProvider: `controller` must come from createTourController');
     return controller;
@@ -95,8 +115,19 @@ export const TourProvider: React.FC<TourProviderProps> = ({
       // Only when passed: a controller may have its own (from createTourController).
       ...(onStartBlocked && { onStartBlocked }),
       ...(onEvent && { onEvent }),
+      ...(maxAutoStartsPerSession !== undefined && { maxAutoStartsPerSession }),
+      ...(autoStartCooldownMs !== undefined && { autoStartCooldownMs }),
     });
-  }, [engine, tours, missingTargetTimeoutMs, context, onStartBlocked, onEvent]);
+  }, [
+    engine,
+    tours,
+    missingTargetTimeoutMs,
+    context,
+    onStartBlocked,
+    onEvent,
+    maxAutoStartsPerSession,
+    autoStartCooldownMs,
+  ]);
 
   // Before the storage load below on mount, so the first load is already the user's.
   useLayoutEffect(() => {

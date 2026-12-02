@@ -75,6 +75,12 @@ export interface Tour {
   /** Start automatically, once, the first time the first step with a target is on screen. */
   autoStart?: boolean;
   /**
+   * When several tours could start by themselves at the same time, the highest priority
+   * starts first (only one starts at a time). Default: 0; equal priorities keep the order
+   * of `tours`.
+   */
+  priority?: number;
+  /**
    * Content version, a whole number from 1. Raise it when you change a tour enough
    * that users should see it again: a tour counts as seen only if the version the
    * user saw is at least this one. Leaving it out is the same as 1, so adding
