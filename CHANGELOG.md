@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.2.0 — 2026-12-06
+
+Stable release of 2.2, on the `latest` tag (`npm install rn-smart-tour`). Same code as 2.2.0-rc.1. No breaking changes since 2.1.0: with the new options left out, everything behaves as before (except a hotspot's touch area, new in 2.2, which is 44 × 44 pt).
+
+Piloted in a production enterprise React Native app (React Native 0.85, New Architecture) on an iPad: hotspots on a menu item, a leave card and a calendar day, a Smart Tip on a form field, and a "Getting started" checklist ticked off by the real tasks. Checked on an iOS simulator and an Android 12 emulator (see rc.1); a check on an Android phone is still to come.
+
+### Highlights since 2.1.0
+- **Hotspots and Smart Tips**: `TourHotspot` (a dot on something new, shown until opened once; `version`, `placement`, `inside`, `hitSlop`) and `TourSmartTip` (an "i" that's always there), with `renderTip` and `hotspotColor`.
+- **Checklists**: `checklists`, `useChecklist`, `TourChecklist`; items ticked off by a completed walkthrough, an app event, or the app.
+- **Frequency rules**: `maxAutoStartsPerSession`, `autoStartCooldownMs` and tour `priority` for tours that start by themselves.
+- **Analytics**: `tip_opened` / `tip_closed` and `checklist_*` events.
+- **testIDs** on the built-in controls.
+
 ## 2.2.0-rc.1 — 2026-12-06
 
 ### Added
