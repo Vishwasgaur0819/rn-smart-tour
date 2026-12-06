@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { StyleProp, ViewProps, ViewStyle } from 'react-native';
+import type { Insets, StyleProp, ViewProps, ViewStyle } from 'react-native';
 import { hotspotSeenKey } from '../core/TourEngine';
 import type { TargetHandle, TourEngineState } from '../core/TourEngine';
 import {
@@ -16,6 +16,8 @@ import { useTourState } from './hooks';
 const DEFAULT_HOTSPOT_COLOR = '#2563EB';
 const DOT = 10;
 const PULSE_MS = 1200;
+/** Around the 20 pt dot area: 44 × 44 pt in all, the platforms' minimum touch target. */
+const DEFAULT_HOTSPOT_HIT_SLOP = 12;
 
 /** Closes this element's tip if it is open when the element unmounts (so no tip floats over nothing). */
 function useCloseTipOnUnmount(id: string) {
@@ -36,7 +38,8 @@ function useTipHandle(ref: React.RefObject<View>): TargetHandle {
   return useMemo(() => ({ ref, scope, scrollable, host }), [ref, scope, scrollable, host]);
 }
 
-export interface TourHotspotProps extends ViewProps {
+/** `hitSlop` is the dot's touch area (not the wrapper View's). */
+export interface TourHotspotProps extends Omit<ViewProps, 'hitSlop'> {
   /** Unique: the hotspot is shown until this user opens it once. */
   id: string;
   title: string;
@@ -53,6 +56,12 @@ export interface TourHotspotProps extends ViewProps {
   inside?: boolean;
   /** Show the hotspot only while true (e.g. a feature flag). Default true. */
   enabled?: boolean;
+  /**
+   * Extra touch area around the dot, in pt (a number for every side, or per side).
+   * Default 12: a 44 × 44 pt target. Lower it where the dot sits next to other
+   * buttons, so a tap meant for them doesn't open the tip.
+   */
+  hitSlop?: number | Insets;
   children?: React.ReactNode;
 }
 
@@ -76,6 +85,7 @@ export const TourHotspot: React.FC<TourHotspotProps> = ({
   placement = 'top-right',
   inside = false,
   enabled = true,
+  hitSlop = DEFAULT_HOTSPOT_HIT_SLOP,
   children,
   ...props
 }) => {
@@ -103,6 +113,7 @@ export const TourHotspot: React.FC<TourHotspotProps> = ({
         <HotspotDot
           placement={placement}
           inside={inside}
+          hitSlop={hitSlop}
           title={title}
           pulsing={!open}
           onPress={onPress}
@@ -116,6 +127,7 @@ export const TourHotspot: React.FC<TourHotspotProps> = ({
 const HotspotDot = ({
   placement,
   inside,
+  hitSlop,
   title,
   pulsing,
   onPress,
@@ -123,6 +135,7 @@ const HotspotDot = ({
 }: {
   placement: NonNullable<TourHotspotProps['placement']>;
   inside: boolean;
+  hitSlop: number | Insets;
   title: string;
   pulsing: boolean;
   onPress: () => void;
@@ -157,7 +170,7 @@ const HotspotDot = ({
     <Pressable
       testID={testID}
       onPress={onPress}
-      hitSlop={14}
+      hitSlop={hitSlop}
       accessibilityRole="button"
       accessibilityLabel={`New: ${title}`}
       accessibilityHint="Shows a tip"

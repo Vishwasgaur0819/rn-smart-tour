@@ -249,8 +249,8 @@ describe('UI', () => {
     let renders = 0;
     const Card = () => {
       renders++;
-      const { done } = useChecklist('start');
-      return <Text>{done}</Text>;
+      const { done: doneCount } = useChecklist('start');
+      return <Text>{doneCount}</Text>;
     };
     const tours: Record<string, Tour> = {
       ...TOURS,

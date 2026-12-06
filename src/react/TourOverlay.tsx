@@ -225,6 +225,7 @@ export const DefaultTip = ({ title, description, close }: TourTipProps) => (
     {description ? <Text style={styles.description}>{description}</Text> : null}
     <View style={styles.actions}>
       <TouchableOpacity
+        testID="rn-smart-tour-tip-got-it"
         onPress={close}
         accessibilityRole="button"
         style={[styles.actionBtn, styles.primaryBtn]}>
@@ -529,6 +530,7 @@ export const DefaultTooltip = (props: TourTooltipProps) => {
       <View style={styles.actions}>
         {(!isLastStep || isActionStep) && (
           <TouchableOpacity
+            testID="rn-smart-tour-skip"
             onPress={skip}
             accessibilityRole="button"
             accessibilityHint={tour.kind === 'walkthrough' ? 'Ends this guide' : 'Ends the tour'}
@@ -538,7 +540,11 @@ export const DefaultTooltip = (props: TourTooltipProps) => {
         )}
 
         {canGoBack && (
-          <TouchableOpacity onPress={prev} accessibilityRole="button" style={styles.actionBtn}>
+          <TouchableOpacity
+            testID="rn-smart-tour-back"
+            onPress={prev}
+            accessibilityRole="button"
+            style={styles.actionBtn}>
             <Text style={styles.actionText}>Back</Text>
           </TouchableOpacity>
         )}
@@ -546,6 +552,7 @@ export const DefaultTooltip = (props: TourTooltipProps) => {
         {/* An action step moves on when the user does the action, not with a button. */}
         {!isActionStep && (
           <TouchableOpacity
+            testID="rn-smart-tour-next"
             onPress={next}
             accessibilityRole="button"
             style={[styles.actionBtn, styles.primaryBtn]}>
@@ -560,12 +567,17 @@ export const DefaultTooltip = (props: TourTooltipProps) => {
 /** The built-in resume chip. Pass `renderResumeChip` to replace it. */
 export const DefaultResumeChip = ({ tour, resume, dismiss }: ResumeChipProps) => (
   <View style={styles.chip}>
-    <TouchableOpacity onPress={resume} accessibilityRole="button" style={styles.chipResume}>
+    <TouchableOpacity
+      testID="rn-smart-tour-resume"
+      onPress={resume}
+      accessibilityRole="button"
+      style={styles.chipResume}>
       <Text style={styles.chipText} numberOfLines={1}>
         Resume: {tour.title ?? 'tour'}
       </Text>
     </TouchableOpacity>
     <TouchableOpacity
+      testID="rn-smart-tour-resume-dismiss"
       onPress={dismiss}
       accessibilityRole="button"
       accessibilityLabel="Dismiss"

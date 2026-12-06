@@ -441,6 +441,8 @@ import { TourHotspot } from 'rn-smart-tour';
 
 The dot sits centred on the element's top-right corner, like a badge (`placement` for another corner; `inside` keeps it inside the element when a parent clips what overflows). Pick a `hotspotColor` on the provider that stands out from your brand colour. Hotspots are hidden while a tour runs, and `enabled={false}` hides one (e.g. behind a feature flag).
 
+The dot's touch area is 44 × 44 pt (`hitSlop` 12 around it). Next to other buttons, lower it so a tap meant for them doesn't open the tip, and pick the corner away from them: `<TourHotspot … placement="top-left" hitSlop={{ top: 8, bottom: 8, left: 8, right: 0 }}>`.
+
 **Smart Tip**: a small "i" next to a field or label, always there for anyone who wants it (never marked seen). Pass `children` for your own icon.
 
 ```tsx
@@ -449,6 +451,8 @@ import { TourSmartTip } from 'rn-smart-tour';
 <Text>Remark</Text>
 <TourSmartTip id="leave-remark" title="Remark" description="Why your manager needs this request." />
 ```
+
+The built-in controls have testIDs for end-to-end tests: `rn-smart-tour-next`, `rn-smart-tour-back`, `rn-smart-tour-skip` (tooltip), `rn-smart-tour-tip-got-it` (tip), `rn-smart-tour-resume`, `rn-smart-tour-resume-dismiss` (resume chip), and `rn-smart-tour-hotspot-<id>` / `rn-smart-tour-smart-tip-<id>` for the dot and the "i".
 
 Both cards follow the same rules as steps: drawn beside the visible part of the element, inside a popup when the element is in one (`TourOverlayHost`), announced to screen readers. Draw your own card with `renderTip` on the provider. A tour that starts closes an open tip; a tour that would start by itself waits until the tip is closed. Analytics: `tip_opened` and `tip_closed` (with `reason`), `tourKind: 'hotspot' | 'smartTip'`.
 

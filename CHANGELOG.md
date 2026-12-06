@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.2.0-rc.1 — 2026-12-06
+
+### Added
+- **`hitSlop`** on `TourHotspot`: the touch area around the dot, as a number or per side. Lower it where the dot sits next to other buttons, so a tap meant for them doesn't open the tip (found in a production app: a hotspot on a calendar day's Copy button covered the Swap button next to it).
+- testIDs on the built-in controls, for end-to-end tests: `rn-smart-tour-next`, `rn-smart-tour-back`, `rn-smart-tour-skip`, `rn-smart-tour-tip-got-it`, `rn-smart-tour-resume`, `rn-smart-tour-resume-dismiss`.
+- Example app: opens on a **Showcase** screen (a small field-sales app with a tour, a hotspot, a Smart Tip and a checklist, all with the built-in UI); the README's GIFs are recorded from it.
+
+### Changed
+- A hotspot's default touch area is 44 × 44 pt (12 pt around the dot area, was 14): the platforms' minimum touch target, covering a little less of what's around it.
+
+### Checked
+- On an Android 12 emulator (edge-to-edge, real taps and the Back button): highlights match their targets on every step, auto-scroll (nested, horizontal, FlatList by index), Back closes a tour without leaving the screen, steps inside a React Native `Modal`, tours across screens, hotspots and Smart Tips opened by a real tap, a walkthrough step passing a real tap through to the app, checklists. A check on an Android phone is still to come.
+
 ## 2.2.0-rc.0 — 2026-12-02
 
 2.2 adds lighter ways to guide users (hotspots, Smart Tips, checklists), and house rules for tours that start by themselves. No breaking changes; with the new options left out, nothing behaves differently.
