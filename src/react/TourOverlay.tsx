@@ -7,7 +7,9 @@ import {
   Text,
   StyleSheet,
   Modal,
+  Platform,
   Pressable,
+  StatusBar,
   TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
@@ -76,6 +78,13 @@ export interface TourOverlayProps {
   renderTip?: (props: TourTipProps) => React.ReactNode;
   /** Colour of a hotspot's dot and pulse. Default: '#2563EB'. */
   hotspotColor?: string;
+  /**
+   * The window's safe-area insets (status bar / notch, home indicator), e.g.
+   * `useSafeAreaInsets()` from react-native-safe-area-context: cards stay clear of them.
+   * Without it: 50 pt at the top on iPhone, 24 on iPad, the status bar on edge-to-edge
+   * Android; none at the bottom.
+   */
+  safeAreaInsets?: { top?: number; bottom?: number };
 }
 
 /** The built-in card's hint for steps the user completes on the element itself. */
@@ -154,6 +163,23 @@ const hiddenPart = (origin: { x: number; y: number } | null) => ({
 });
 
 /**
+ * Top / bottom safe area of the window, for keeping cards clear of the status bar,
+ * notch or Dynamic Island. The app's own insets when given; otherwise an estimate
+ * (React Native core doesn't report them): an iPhone's status bar is up to ~54 pt with
+ * a Dynamic Island, an iPad's 24. On Android, the status bar height when the app draws
+ * behind it (edge-to-edge); none when the window starts below it.
+ */
+const safeArea = (insets: TourOverlayProps['safeAreaInsets'], hiddenTop: number) => {
+  let top = insets?.top;
+  if (top === undefined) {
+    if (Platform.OS === 'ios') top = (Platform as { isPad?: boolean }).isPad ? 24 : 50;
+    else if (Platform.OS === 'android') top = hiddenTop > 0 ? 0 : StatusBar.currentHeight ?? 0;
+    else top = 0;
+  }
+  return { top, bottom: insets?.bottom ?? 0 };
+};
+
+/**
  * A hotspot's or Smart Tip's card beside its element. Nothing is dimmed; a tap anywhere
  * else closes it (and marks a hotspot seen), like Got it.
  */
@@ -162,6 +188,7 @@ const TipLayer = ({
   hostId,
   renderTip,
   tooltipWidth,
+  safeAreaInsets,
 }: TourOverlayProps & { tip: PresentedTip; hostId?: string }) => {
   const engine = useTourEngine();
   const { screenReaderEnabled } = useContext(TourAccessibilityContext);
@@ -198,6 +225,7 @@ const TipLayer = ({
     height: tip.rect.height,
   };
   const hidden = hiddenPart(origin);
+  const safe = safeArea(safeAreaInsets, hidden.y);
 
   return (
     <View
@@ -227,7 +255,9 @@ const TipLayer = ({
           screenWidth={screenWidth}
           screenHeight={screenHeight}
           areaLeft={hidden.x}
-          areaTop={hidden.y}>
+          areaTop={hidden.y}
+          safeTop={safe.top}
+          safeBottom={safe.bottom}>
           {renderTip ? renderTip(props) : <DefaultTip {...props} />}
         </TooltipPosition>
       ) : null}
@@ -287,6 +317,7 @@ const OverlayContent = ({
   presentation = 'root',
   highlightColor = DEFAULT_HIGHLIGHT_COLOR,
   getStepAnnouncement = defaultStepAnnouncement,
+  safeAreaInsets,
   hostId,
 }: TourOverlayProps & { presented: PresentedStep; isSettled: boolean; hostId?: string }) => {
   const engine = useTourEngine();
@@ -394,6 +425,7 @@ const OverlayContent = ({
     height: presented.rect.height,
   };
   const hidden = hiddenPart(origin);
+  const safe = safeArea(safeAreaInsets, hidden.y);
 
   const layer = (
     // Sized explicitly from the window rather than absoluteFill: on the New Architecture a
@@ -468,7 +500,9 @@ const OverlayContent = ({
         screenWidth={screenWidth}
         screenHeight={screenHeight}
         areaLeft={hidden.x}
-        areaTop={hidden.y}>
+        areaTop={hidden.y}
+        safeTop={safe.top}
+        safeBottom={safe.bottom}>
         {renderTooltip ? renderTooltip(tooltipProps) : <DefaultTooltip {...tooltipProps} />}
       </TooltipPosition>
     </Animated.View>
@@ -498,6 +532,8 @@ const TooltipPosition = ({
   screenHeight,
   areaLeft,
   areaTop,
+  safeTop,
+  safeBottom,
   children,
 }: {
   rect: PresentedStep['rect'];
@@ -507,6 +543,8 @@ const TooltipPosition = ({
   screenHeight: number;
   areaLeft: number;
   areaTop: number;
+  safeTop: number;
+  safeBottom: number;
   children: React.ReactNode;
 }) => {
   const [cardHeight, setCardHeight] = useState<number | null>(null);
@@ -519,6 +557,8 @@ const TooltipPosition = ({
     width: tooltipWidth,
     areaLeft,
     areaTop,
+    safeTop,
+    safeBottom,
   });
 
   const onLayout = (e: LayoutChangeEvent) => {

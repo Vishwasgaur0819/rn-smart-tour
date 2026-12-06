@@ -174,7 +174,7 @@ export default function HomeScreen() {
 }
 ```
 
-Put `TourProvider` in the root `_layout.tsx`, around the navigator. A tab bar laid over the bottom of a screen's list (iOS's floating tab bar) can be passed as `visibleInsets={{ bottom: … }}` on that list's `TourScrollView`, so highlights stop above it.
+Put `TourProvider` in the root `_layout.tsx`, around the navigator, and pass it `safeAreaInsets={useSafeAreaInsets()}` (react-native-safe-area-context, included with Expo). A tab bar laid over the bottom of a screen's list (iOS's floating tab bar) can be passed as `visibleInsets={{ bottom: … }}` on that list's `TourScrollView`, so highlights stop above it.
 
 **Drawer.** Drawer content stays mounted, off-screen, while the drawer is closed. Wrap it in `DrawerTourScope` so its targets only count while the drawer is open (React Navigation drawer v6/v7; no extra dependencies). Open / closed comes from the drawer state, which the drawer content receives on every change; you can also pass `open` yourself, e.g. `open={useDrawerStatus() === 'open'}`. For a drawer that is always shown (`drawerType: 'permanent'`), pass `permanent`. While the drawer slides, a step waits for its item to be on screen and to hold still.
 
@@ -578,6 +578,7 @@ A tour that is stopped (finished, skipped, or ended because a target was missing
 | `getStepAnnouncement` | `(props: TourTooltipProps) => string \| null` | `defaultStepAnnouncement` | What screen readers say when a step appears. See [Accessibility](#15-accessibility). |
 | `renderTip` | `(props: TourTipProps) => ReactNode` | built-in card | Draws a hotspot's / Smart Tip's card (`id`, `kind`, `title`, `description`, `close`). |
 | `hotspotColor` | `string` | `'#2563EB'` | Colour of hotspot dots and the default Smart Tip icon. |
+| `safeAreaInsets` | `{ top?, bottom? }` | estimated | The window's safe-area insets, e.g. `useSafeAreaInsets()` from react-native-safe-area-context: cards stay 8 pt clear of the status bar / notch / Dynamic Island and the home indicator. Without it: 50 pt at the top on iPhone, 24 on iPad, the status bar on edge-to-edge Android, nothing at the bottom. |
 | `checklists` | `Record<string, Checklist>` | — | Checklists (e.g. "Getting started"). See [Checklists](#14-checklists-optional). |
 
 ### Tour Configuration

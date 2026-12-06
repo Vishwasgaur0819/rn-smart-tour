@@ -98,3 +98,39 @@ describe('placeTooltip when the layer starts above the window (not edge-to-edge 
     expect(placeTooltip({ ...base, rect, areaTop: 0, areaLeft: 0 })).toEqual(placeTooltip({ ...base, rect }));
   });
 });
+
+describe('placeTooltip with safe-area insets', () => {
+  const phone = { screenWidth: 402, screenHeight: 874, width: 280, cardHeight: 166 };
+  // A tall target: the card fits neither above nor below and is pushed to an edge.
+  const tall = { x: 20, y: 70, width: 362, height: 640 };
+
+  it('keeps the card 8 pt below a status bar / Dynamic Island inset', () => {
+    const p = placeTooltip({ ...phone, rect: { ...tall, y: 60 }, position: 'top', safeTop: 59 });
+    expect(p.top).toBeGreaterThanOrEqual(59 + 8);
+  });
+
+  it("doesn't put the card above the target when that would cover the status bar", () => {
+    // 200 pt above the target: enough for 166 + 10 under a 16 pt margin, not under a 59 pt bar.
+    const p = placeTooltip({
+      ...phone,
+      position: 'top',
+      rect: { x: 20, y: 200, width: 100, height: 40 },
+      safeTop: 59,
+    });
+    expect(p.top).toBe(200 + 40 + 10);
+  });
+
+  it('keeps clear of the home indicator at the bottom', () => {
+    const p = placeTooltip({
+      ...phone,
+      rect: { x: 20, y: 874 - 34 - 8 - 166 - 10 - 40 + 1, width: 100, height: 40 },
+      safeBottom: 34,
+    });
+    expect(p.top + 166).toBeLessThanOrEqual(874 - 34 - 8); // flipped above instead of touching it
+  });
+
+  it('a small inset never brings the card closer than the 16 pt margin', () => {
+    const p = placeTooltip({ ...phone, rect: null, cardHeight: 874, safeTop: 2 });
+    expect(p.top).toBe(16);
+  });
+});

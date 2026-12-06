@@ -4,6 +4,8 @@ import type { TargetMeasurement as Rect, TourStep } from '../types';
 const TOOLTIP_GAP = 10;
 /** Minimum distance between the card and the screen edges. */
 const EDGE_PADDING = 16;
+/** Space kept between the card and a safe-area inset (status bar, home indicator). */
+const SAFE_AREA_GAP = 8;
 /** Narrowest card worth showing beside a target for 'left' / 'right'; otherwise it goes above/below. */
 const MIN_SIDE_WIDTH = 160;
 
@@ -34,6 +36,8 @@ export function placeTooltip({
   width,
   areaLeft = 0,
   areaTop = 0,
+  safeTop = 0,
+  safeBottom = 0,
 }: {
   rect: Rect | null;
   cardHeight: number;
@@ -43,10 +47,15 @@ export function placeTooltip({
   width: number;
   areaLeft?: number;
   areaTop?: number;
+  /** Safe-area insets of the window (status bar / notch, home indicator): the card stays clear of them. */
+  safeTop?: number;
+  safeBottom?: number;
 }): TooltipPlacement {
   const cardWidth = Math.min(width, screenWidth - EDGE_PADDING * 2);
-  const minTop = areaTop + EDGE_PADDING;
-  const maxTop = areaTop + screenHeight - EDGE_PADDING - cardHeight;
+  const topClearance = Math.max(EDGE_PADDING, safeTop + SAFE_AREA_GAP);
+  const bottomClearance = Math.max(EDGE_PADDING, safeBottom + SAFE_AREA_GAP);
+  const minTop = areaTop + topClearance;
+  const maxTop = areaTop + screenHeight - bottomClearance - cardHeight;
   const bottomEdge = areaTop + screenHeight;
   const rightEdge = areaLeft + screenWidth;
 
@@ -77,7 +86,7 @@ export function placeTooltip({
 
   const below = rect.y + rect.height + TOOLTIP_GAP;
   const above = rect.y - TOOLTIP_GAP - cardHeight;
-  const fitsBelow = below + cardHeight <= bottomEdge - EDGE_PADDING;
+  const fitsBelow = below + cardHeight <= bottomEdge - bottomClearance;
   const fitsAbove = above >= minTop;
 
   let top: number;

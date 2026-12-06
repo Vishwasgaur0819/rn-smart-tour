@@ -89,6 +89,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({
   getStepAnnouncement,
   renderTip,
   hotspotColor,
+  safeAreaInsets,
   context,
   onStartBlocked,
   onEvent,
@@ -183,6 +184,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({
       getStepAnnouncement,
       renderTip,
       hotspotColor,
+      safeAreaInsets,
     }),
     [
       renderTooltip,
@@ -195,6 +197,7 @@ export const TourProvider: React.FC<TourProviderProps> = ({
       getStepAnnouncement,
       renderTip,
       hotspotColor,
+      safeAreaInsets,
     ],
   );
 

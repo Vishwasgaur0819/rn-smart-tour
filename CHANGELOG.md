@@ -4,7 +4,11 @@ All notable changes to this project are documented here. This project follows [S
 
 ## 2.2.1 — 2026-12-06
 
+### Added
+- **`safeAreaInsets`** on `TourProvider` (`{ top?, bottom? }`, e.g. `useSafeAreaInsets()` from react-native-safe-area-context): tooltip and tip cards stay 8 pt clear of the status bar / notch / Dynamic Island and the home indicator. Optional: without it the top is estimated (50 pt on iPhone, 24 on iPad, the status bar height on edge-to-edge Android).
+
 ### Fixed
+- **A card pushed to the top of the screen could cover the status bar** (e.g. next to a very tall element, where it fits neither above nor below): it kept only 16 pt from the top, less than an iPhone's status bar with a Dynamic Island (~54 pt). It now stays below the status bar (see `safeAreaInsets`). Cards placed next to their element as usual are unaffected.
 - **Android, apps that aren't edge-to-edge (e.g. Expo Go):** the tour layer starts behind the status bar but was sized from the window, so the strip at the bottom of the screen (above the navigation bar) wasn't dimmed, and a card placed at the top could slide under the status bar. The layer now covers the whole window, and cards stay clear of the hidden part. Highlights were already in the right place. Apps whose layer starts at the window's top (iOS, edge-to-edge Android, the example app) are unaffected.
 
 ### Checked
