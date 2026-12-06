@@ -80,7 +80,7 @@ npm install rn-smart-tour@1      # 1.x
 
 Requires React 18+ and React Native 0.73+. No native code and no dependencies, so there is nothing to link: no `pod install` or rebuild, and no Expo config plugin. React Navigation (6+) is optional.
 
-Checked on device on iOS and Android with React Native 0.88 (New Architecture), and on iOS with React Native 0.81 on the old architecture, with React Navigation 7, and piloted in a production enterprise app (React Native 0.85) on iPad and iOS and Android phones. Hotspots, Smart Tips and checklists (2.2) are checked on iPad and the iOS simulator; their Android check is still to come. Unit tests run against React Native 0.73.
+Checked on device on iOS and Android with React Native 0.88 (New Architecture), and on iOS with React Native 0.81 on the old architecture, with React Navigation 7, and piloted in a production enterprise app (React Native 0.85) on iPad and iOS and Android phones. Hotspots, Smart Tips and checklists (2.2) are checked on iPad, the iOS simulator and an Android 12 emulator (edge-to-edge, with real taps and the Back button); a check on an Android phone is still to come. Unit tests run against React Native 0.73.
 
 **Try it:** the [example app](example) opens on a Showcase screen with a tour, a hotspot, a Smart Tip and a checklist; "More demos" leads to cross-screen tours, popups and long lists. How to run it: see [Contributing](#-contributing).
 
