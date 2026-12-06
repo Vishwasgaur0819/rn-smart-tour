@@ -23,7 +23,7 @@
 </p>
 <p align="center"><sub>Tours · Hotspots and Smart Tips · Checklists — all with the built-in UI. Recorded from the example app's Showcase screen.</sub></p>
 
-- **Pure JavaScript, zero dependencies.** Nothing to link: no `pod install`, no rebuild, no Expo config plugin, no `react-native-svg`.
+- **Pure JavaScript, zero dependencies.** Nothing to link: no `pod install`, no rebuild, no Expo config plugin, no `react-native-svg`. Runs in **Expo Go**.
 - **Built for real apps.** Targets are measured when shown, nested and horizontal lists scroll to them, React Navigation stacks and drawers are understood, steps can point inside modals, and a tour never gets stuck on a missing element.
 - **More than a spotlight.** Task walkthroughs the user does in the real app, hotspots, Smart Tips, checklists, per-user "seen" state with versions, and analytics events for funnels.
 
@@ -79,6 +79,8 @@ npm install rn-smart-tour@1      # 1.x
 ```
 
 Requires React 18+ and React Native 0.73+. No native code and no dependencies, so there is nothing to link: no `pod install` or rebuild, and no Expo config plugin. React Navigation (6+) is optional.
+
+**Expo:** works in Expo Go and development builds — checked with Expo SDK 58 (React Native 0.88, Expo Router) in Expo Go on the iOS simulator and an Android emulator. With Expo Router, see [Expo Router](#expo-router) below.
 
 Checked on device on iOS and Android with React Native 0.88 (New Architecture), and on iOS with React Native 0.81 on the old architecture, with React Navigation 7, and piloted in a production enterprise app (React Native 0.85) on iPad and iOS and Android phones. Hotspots, Smart Tips and checklists (2.2) are checked on iPad, the iOS simulator and an Android 12 emulator (edge-to-edge, with real taps and the Back button); a check on an Android phone is still to come. Unit tests run against React Native 0.73.
 
@@ -160,6 +162,19 @@ const OrdersScreen = () => (
 ```
 
 Not using React Navigation? `TourScope` does the same with an `active` prop you control: `<TourScope active={isVisible}>`.
+
+<a id="expo-router"></a>**Expo Router.** Expo Router (SDK 58+) has its own navigation, without React Navigation, so use `TourScope` with its `useIsFocused` (the `rn-smart-tour/react-navigation` helpers need React Navigation):
+
+```tsx
+import { useIsFocused } from 'expo-router';
+import { TourScope } from 'rn-smart-tour';
+
+export default function HomeScreen() {
+  return <TourScope active={useIsFocused()}>{/* screen content with TourTargets */}</TourScope>;
+}
+```
+
+Put `TourProvider` in the root `_layout.tsx`, around the navigator. A tab bar laid over the bottom of a screen's list (iOS's floating tab bar) can be passed as `visibleInsets={{ bottom: … }}` on that list's `TourScrollView`, so highlights stop above it.
 
 **Drawer.** Drawer content stays mounted, off-screen, while the drawer is closed. Wrap it in `DrawerTourScope` so its targets only count while the drawer is open (React Navigation drawer v6/v7; no extra dependencies). Open / closed comes from the drawer state, which the drawer content receives on every change; you can also pass `open` yourself, e.g. `open={useDrawerStatus() === 'open'}`. For a drawer that is always shown (`drawerType: 'permanent'`), pass `permanent`. While the drawer slides, a step waits for its item to be on screen and to hold still.
 

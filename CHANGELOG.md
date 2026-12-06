@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.2.1 — 2026-12-06
+
+### Fixed
+- **Android, apps that aren't edge-to-edge (e.g. Expo Go):** the tour layer starts behind the status bar but was sized from the window, so the strip at the bottom of the screen (above the navigation bar) wasn't dimmed, and a card placed at the top could slide under the status bar. The layer now covers the whole window, and cards stay clear of the hidden part. Highlights were already in the right place. Apps whose layer starts at the window's top (iOS, edge-to-edge Android, the example app) are unaffected.
+
+### Checked
+- **Expo:** rn-smart-tour 2.2.0 from npm in a new Expo SDK 58 app (React Native 0.88, Expo Router) in Expo Go, on the iOS simulator and an Android emulator: a tour that starts by itself and scrolls, hotspots, Smart Tips, a checklist walkthrough advanced by a real tap, and switching tabs mid-tour.
+
+### Docs
+- README: Expo support, and screens with Expo Router (`TourScope` with Expo Router's `useIsFocused`; Expo Router 58 no longer uses React Navigation).
+
 ## 2.2.0 — 2026-12-06
 
 Stable release of 2.2, on the `latest` tag (`npm install rn-smart-tour`). Same code as 2.2.0-rc.1. No breaking changes since 2.1.0: with the new options left out, everything behaves as before (except a hotspot's touch area, new in 2.2, which is 44 × 44 pt).

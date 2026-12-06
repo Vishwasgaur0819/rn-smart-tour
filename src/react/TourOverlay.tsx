@@ -142,6 +142,18 @@ export const TourOverlay = ({ hostId, ...ownProps }: TourOverlayProps & { hostId
 const DEFAULT_TIP_WIDTH = 260;
 
 /**
+ * How much of a layer is outside the window, above and to the left (positive pts).
+ * A layer can start above the window's top — e.g. behind the status bar on Android
+ * when the app isn't edge-to-edge — while being sized from the window: it is then made
+ * that much bigger, so the backdrop still reaches the window's bottom, and cards are
+ * kept clear of the hidden part.
+ */
+const hiddenPart = (origin: { x: number; y: number } | null) => ({
+  x: Math.max(0, -(origin?.x ?? 0)),
+  y: Math.max(0, -(origin?.y ?? 0)),
+});
+
+/**
  * A hotspot's or Smart Tip's card beside its element. Nothing is dimmed; a tap anywhere
  * else closes it (and marks a hotspot seen), like Got it.
  */
@@ -185,6 +197,7 @@ const TipLayer = ({
     width: tip.rect.width,
     height: tip.rect.height,
   };
+  const hidden = hiddenPart(origin);
 
   return (
     <View
@@ -192,7 +205,11 @@ const TipLayer = ({
       testID={isHost ? 'rn-smart-tour-host-tip' : 'rn-smart-tour-tip'}
       onLayout={measureOrigin}
       pointerEvents="box-none"
-      style={[styles.fullscreen, !isHost && styles.rootLayer, { width: screenWidth, height: screenHeight }]}>
+      style={[
+        styles.fullscreen,
+        !isHost && styles.rootLayer,
+        { width: screenWidth + hidden.x, height: screenHeight + hidden.y },
+      ]}>
       {/* A tap anywhere else closes the tip. Not focusable: the card has its own button. */}
       <Pressable
         testID="rn-smart-tour-tip-outside"
@@ -208,7 +225,9 @@ const TipLayer = ({
           position={undefined}
           tooltipWidth={tooltipWidth ?? DEFAULT_TIP_WIDTH}
           screenWidth={screenWidth}
-          screenHeight={screenHeight}>
+          screenHeight={screenHeight}
+          areaLeft={hidden.x}
+          areaTop={hidden.y}>
           {renderTip ? renderTip(props) : <DefaultTip {...props} />}
         </TooltipPosition>
       ) : null}
@@ -374,6 +393,7 @@ const OverlayContent = ({
     width: presented.rect.width,
     height: presented.rect.height,
   };
+  const hidden = hiddenPart(origin);
 
   const layer = (
     // Sized explicitly from the window rather than absoluteFill: on the New Architecture a
@@ -390,7 +410,7 @@ const OverlayContent = ({
       style={[
         styles.fullscreen,
         isRoot && styles.rootLayer,
-        { width: screenWidth, height: screenHeight, opacity },
+        { width: screenWidth + hidden.x, height: screenHeight + hidden.y, opacity },
       ]}>
       {rect ? (
         <>
@@ -446,7 +466,9 @@ const OverlayContent = ({
         position={step.position}
         tooltipWidth={tooltipWidth}
         screenWidth={screenWidth}
-        screenHeight={screenHeight}>
+        screenHeight={screenHeight}
+        areaLeft={hidden.x}
+        areaTop={hidden.y}>
         {renderTooltip ? renderTooltip(tooltipProps) : <DefaultTooltip {...tooltipProps} />}
       </TooltipPosition>
     </Animated.View>
@@ -474,6 +496,8 @@ const TooltipPosition = ({
   tooltipWidth,
   screenWidth,
   screenHeight,
+  areaLeft,
+  areaTop,
   children,
 }: {
   rect: PresentedStep['rect'];
@@ -481,6 +505,8 @@ const TooltipPosition = ({
   tooltipWidth: number;
   screenWidth: number;
   screenHeight: number;
+  areaLeft: number;
+  areaTop: number;
   children: React.ReactNode;
 }) => {
   const [cardHeight, setCardHeight] = useState<number | null>(null);
@@ -491,6 +517,8 @@ const TooltipPosition = ({
     screenHeight,
     position,
     width: tooltipWidth,
+    areaLeft,
+    areaTop,
   });
 
   const onLayout = (e: LayoutChangeEvent) => {

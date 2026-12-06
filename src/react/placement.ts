@@ -19,6 +19,11 @@ export interface TooltipPlacement {
  * Where to put the tooltip card. Uses the card's measured height, prefers the
  * step's `position`, and flips to the other side when it doesn't fit. Without a
  * target rect (a centred step) the card goes in the middle of the screen.
+ *
+ * `screenWidth` × `screenHeight` is the area the user sees (the window); `areaLeft` /
+ * `areaTop` is where it starts in the layer's coordinates. They are 0 unless the layer
+ * starts above or left of the window — e.g. under an Android status bar when the app
+ * isn't edge-to-edge — so the card stays clear of the part hidden behind the bar.
  */
 export function placeTooltip({
   rect,
@@ -27,6 +32,8 @@ export function placeTooltip({
   screenHeight,
   position = 'bottom',
   width,
+  areaLeft = 0,
+  areaTop = 0,
 }: {
   rect: Rect | null;
   cardHeight: number;
@@ -34,27 +41,29 @@ export function placeTooltip({
   screenHeight: number;
   position?: TourStep['position'];
   width: number;
+  areaLeft?: number;
+  areaTop?: number;
 }): TooltipPlacement {
   const cardWidth = Math.min(width, screenWidth - EDGE_PADDING * 2);
+  const minTop = areaTop + EDGE_PADDING;
+  const maxTop = areaTop + screenHeight - EDGE_PADDING - cardHeight;
+  const bottomEdge = areaTop + screenHeight;
+  const rightEdge = areaLeft + screenWidth;
 
   if (!rect) {
     return {
-      left: (screenWidth - cardWidth) / 2,
-      top: clamp((screenHeight - cardHeight) / 2, EDGE_PADDING, screenHeight - EDGE_PADDING - cardHeight),
+      left: areaLeft + (screenWidth - cardWidth) / 2,
+      top: clamp(areaTop + (screenHeight - cardHeight) / 2, minTop, maxTop),
       width: cardWidth,
     };
   }
-  const centeredTop = clamp(
-    rect.y + rect.height / 2 - cardHeight / 2,
-    EDGE_PADDING,
-    screenHeight - EDGE_PADDING - cardHeight,
-  );
+  const centeredTop = clamp(rect.y + rect.height / 2 - cardHeight / 2, minTop, maxTop);
 
   if (position === 'left' || position === 'right') {
     const room =
       position === 'left'
-        ? rect.x - TOOLTIP_GAP - EDGE_PADDING
-        : screenWidth - (rect.x + rect.width) - TOOLTIP_GAP - EDGE_PADDING;
+        ? rect.x - areaLeft - TOOLTIP_GAP - EDGE_PADDING
+        : rightEdge - (rect.x + rect.width) - TOOLTIP_GAP - EDGE_PADDING;
     if (room >= Math.min(cardWidth, MIN_SIDE_WIDTH)) {
       const sideWidth = Math.min(cardWidth, room);
       return {
@@ -68,8 +77,8 @@ export function placeTooltip({
 
   const below = rect.y + rect.height + TOOLTIP_GAP;
   const above = rect.y - TOOLTIP_GAP - cardHeight;
-  const fitsBelow = below + cardHeight <= screenHeight - EDGE_PADDING;
-  const fitsAbove = above >= EDGE_PADDING;
+  const fitsBelow = below + cardHeight <= bottomEdge - EDGE_PADDING;
+  const fitsAbove = above >= minTop;
 
   let top: number;
   if (position === 'top') {
@@ -79,15 +88,16 @@ export function placeTooltip({
   }
   if (Number.isNaN(top)) {
     // Fits neither way (e.g. a very tall target): use the roomier side, kept on screen.
-    const roomBelow = screenHeight - (rect.y + rect.height);
-    top = clamp(roomBelow >= rect.y ? below : above, EDGE_PADDING, screenHeight - EDGE_PADDING - cardHeight);
+    const roomBelow = bottomEdge - (rect.y + rect.height);
+    const roomAbove = rect.y - areaTop;
+    top = clamp(roomBelow >= roomAbove ? below : above, minTop, maxTop);
   }
 
   return {
     left: clamp(
       rect.x + rect.width / 2 - cardWidth / 2,
-      EDGE_PADDING,
-      screenWidth - cardWidth - EDGE_PADDING,
+      areaLeft + EDGE_PADDING,
+      rightEdge - cardWidth - EDGE_PADDING,
     ),
     top,
     width: cardWidth,

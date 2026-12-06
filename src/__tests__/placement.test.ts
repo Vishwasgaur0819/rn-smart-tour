@@ -58,3 +58,43 @@ describe('placeTooltip', () => {
     expect(p.top + 120).toBeLessThanOrEqual(800 - 16);
   });
 });
+
+describe('placeTooltip when the layer starts above the window (not edge-to-edge Android)', () => {
+  // Measured in Expo Go on Android: the layer starts 24 pt above the window (behind the
+  // status bar); the window is 757 pt tall. Rects are in the layer's coordinates.
+  const area = { screenWidth: 393, screenHeight: 757, width: 280, cardHeight: 175, areaTop: 24 };
+
+  it('keeps the card clear of the hidden strip when it fits neither above nor below', () => {
+    const p = placeTooltip({ ...area, rect: { x: 20, y: 165 + 24, width: 353, height: 420 } });
+    expect(p.top).toBeGreaterThanOrEqual(24 + 16);
+    expect(p.top + 175).toBeLessThanOrEqual(24 + 757 - 16);
+  });
+
+  it("doesn't count the hidden strip as room above the target", () => {
+    // 150 pt of the window above the target: enough for neither 175 + 10 above...
+    const p = placeTooltip({
+      ...area,
+      position: 'top',
+      rect: { x: 20, y: 150 + 24, width: 353, height: 40 },
+    });
+    expect(p.top).toBe(150 + 24 + 40 + 10); // ...so it goes below
+  });
+
+  it('uses the whole window below the target', () => {
+    const p = placeTooltip({
+      ...area,
+      rect: { x: 20, y: 24 + 757 - 16 - 175 - 10 - 40, width: 100, height: 40 },
+    });
+    expect(p.top).toBe(24 + 757 - 16 - 175); // just fits below
+  });
+
+  it('centres a step without a target in the window', () => {
+    const p = placeTooltip({ ...area, rect: null });
+    expect(p.top).toBe(24 + (757 - 175) / 2);
+  });
+
+  it('changes nothing when the layer starts at the window (areaTop 0)', () => {
+    const rect = { x: 150, y: 100, width: 100, height: 40 };
+    expect(placeTooltip({ ...base, rect, areaTop: 0, areaLeft: 0 })).toEqual(placeTooltip({ ...base, rect }));
+  });
+});
