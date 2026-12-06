@@ -1,9 +1,52 @@
 # rn-smart-tour
 
 <p align="center">
-  <b>Digital Adoption Platform (DAP) for React Native</b><br>
-  Easily add product tours, guided walkthroughs, and onboarding overlays without intrusive code changes.
+  <b>Product tours, hotspots and onboarding checklists for React Native.</b><br>
+  Guide users through real tasks, point out what's new, and see where they get stuck.
 </p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/rn-smart-tour"><img src="https://img.shields.io/npm/v/rn-smart-tour.svg" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/rn-smart-tour"><img src="https://img.shields.io/npm/dm/rn-smart-tour.svg" alt="npm downloads"></a>
+  <a href="https://github.com/Vishwasgaur0819/rn-smart-tour/actions/workflows/ci.yml"><img src="https://github.com/Vishwasgaur0819/rn-smart-tour/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://www.npmjs.com/package/rn-smart-tour"><img src="https://img.shields.io/npm/types/rn-smart-tour.svg" alt="TypeScript types"></a>
+  <a href="https://github.com/Vishwasgaur0819/rn-smart-tour/blob/master/package.json"><img src="https://img.shields.io/badge/dependencies-0-brightgreen.svg" alt="zero dependencies"></a>
+  <a href="https://github.com/Vishwasgaur0819/rn-smart-tour/blob/master/LICENSE"><img src="https://img.shields.io/npm/l/rn-smart-tour.svg" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Vishwasgaur0819/rn-smart-tour/master/docs/media/tour.gif" width="250" alt="A tour that starts by itself and scrolls down to a section below the fold">
+  &nbsp;
+  <img src="https://raw.githubusercontent.com/Vishwasgaur0819/rn-smart-tour/master/docs/media/hotspot-tip.gif" width="250" alt="A hotspot opens its tip, then a Smart Tip explains a field">
+  &nbsp;
+  <img src="https://raw.githubusercontent.com/Vishwasgaur0819/rn-smart-tour/master/docs/media/checklist.gif" width="250" alt="A checklist item opens a walkthrough and ticks itself off">
+</p>
+<p align="center"><sub>Tours · Hotspots and Smart Tips · Checklists — all with the built-in UI. Recorded from the example app's Showcase screen.</sub></p>
+
+- **Pure JavaScript, zero dependencies.** Nothing to link: no `pod install`, no rebuild, no Expo config plugin, no `react-native-svg`.
+- **Built for real apps.** Targets are measured when shown, nested and horizontal lists scroll to them, React Navigation stacks and drawers are understood, steps can point inside modals, and a tour never gets stuck on a missing element.
+- **More than a spotlight.** Task walkthroughs the user does in the real app, hotspots, Smart Tips, checklists, per-user "seen" state with versions, and analytics events for funnels.
+
+---
+
+## ⚖️ How It Compares
+
+| | **rn-smart-tour** | react-native-copilot | rn-tourguide |
+| :-- | :-: | :-: | :-: |
+| Spotlight tours with a tooltip | ✅ | ✅ | ✅ |
+| Native dependency | **none** | `react-native-svg` | `react-native-svg` |
+| Scrolls to steps that are off screen | ✅ nested, horizontal, FlatList by index | ⚠️ one ScrollView you pass in | — |
+| Tours across screens (React Navigation) | ✅ | — | — |
+| Ignores screens in the background and closed drawers | ✅ | — | — |
+| Task walkthroughs (waits for the user's tap or an app event) | ✅ | — | — |
+| Shown once per user, saved, with content versions | ✅ | — | — |
+| Hotspots and Smart Tips | ✅ | — | — |
+| Onboarding checklists | ✅ | — | — |
+| Steps inside modals | ✅ | — | — |
+| Analytics events | ✅ every step, exits and why, durations | ⚠️ start / stop / step change | ⚠️ start / stop / step change |
+| Screen readers and Reduce Motion | ✅ | — | — |
+
+<sub>✅ supported · ⚠️ partly · — not described in that library's README. Based on each library's README on npm, December 2026. Spotted a mistake? Please open an issue.</sub>
 
 ---
 
@@ -20,6 +63,10 @@
 - 🪟 **Works With Your Popups**: The tour is drawn over the app, your modals open above it, and steps can point inside them.
 - 🎨 **Your Design**: Render the card and resume chip with your own components and theme.
 - 📊 **Analytics**: One callback reports starts, steps, completions, exits (and why) for funnels in your own backend.
+- 📍 **Hotspots and Smart Tips**: A pulsing dot on what's new (shown until opened once), and an "i" next to a field that explains it — nothing dimmed or blocked.
+- ✅ **Onboarding Checklists**: "Getting started" items tick themselves off when the user finishes a walkthrough or does the task.
+- 🚦 **Frequency Rules**: At most N tours start by themselves per session, a quiet gap between them, and priorities.
+- ♿ **Accessible**: Screen reader announcements and focus, Reduce Motion, labelled controls.
 - 🔁 **Replay on Demand**: `startTour(id, { force: true })`, `resetTour(id)` and `resetAll()`, from components or from outside React.
 
 ---
@@ -31,9 +78,11 @@ npm install rn-smart-tour        # 2.x (this README)
 npm install rn-smart-tour@1      # 1.x
 ```
 
-Requires React 18+ and React Native 0.73+. No native code, so no `pod install` or rebuild is needed. React Navigation (6+) is optional.
+Requires React 18+ and React Native 0.73+. No native code and no dependencies, so there is nothing to link: no `pod install` or rebuild, and no Expo config plugin. React Navigation (6+) is optional.
 
-Checked on device on iOS and Android with React Native 0.88 (New Architecture), and on iOS with React Native 0.81 on the old architecture, with React Navigation 7, and piloted in a production enterprise app (React Native 0.85) on iPad and iOS and Android phones. Unit tests run against React Native 0.73.
+Checked on device on iOS and Android with React Native 0.88 (New Architecture), and on iOS with React Native 0.81 on the old architecture, with React Navigation 7, and piloted in a production enterprise app (React Native 0.85) on iPad and iOS and Android phones. Hotspots, Smart Tips and checklists (2.2) are checked on iPad and the iOS simulator; their Android check is still to come. Unit tests run against React Native 0.73.
+
+**Try it:** the [example app](example) opens on a Showcase screen with a tour, a hotspot, a Smart Tip and a checklist; "More demos" leads to cross-screen tours, popups and long lists. How to run it: see [Contributing](#-contributing).
 
 ---
 
@@ -90,6 +139,12 @@ const { startTour } = useTour();
 // A tour is shown only once. `force: true` replays it, e.g. from a Help button.
 <Button title="Help" onPress={() => startTour('welcome-tour', { force: true })} />
 ```
+
+---
+
+## 📖 Guides
+
+Everything below is optional: add what your app needs.
 
 ### 4. Screens (React Navigation)
 Wrap each screen that has targets in `NavigationTourScope`. Its targets then only count while the screen is focused and has finished animating in, so a screen kept mounted in the background is never highlighted.
@@ -612,7 +667,7 @@ npm run build                                    # outputs lib/ (CommonJS, ES mo
 npm publish --tag next                           # prereleases (betas); `npm publish` for stable versions
 ```
 
-The `example/` app (React Native 0.88, React Navigation) loads the library straight from `src/`, so changes show up without a build:
+The `example/` app (React Native 0.88, React Navigation) opens on the Showcase screen (`example/Showcase.tsx`; the GIFs above are recorded from it) and loads the library straight from `src/`, so changes show up without a build:
 
 ```sh
 cd example && npm install

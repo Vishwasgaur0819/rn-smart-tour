@@ -1,7 +1,11 @@
 /**
  * rn-smart-tour example app.
  *
- * Mirrors a typical production setup (React Navigation native-stack, a FlatList,
+ * Opens on the Showcase (./Showcase.tsx): a small app with a tour, a hotspot, a
+ * Smart Tip and a checklist, using the built-in UI. "More demos" leads to the
+ * developer screens below.
+ *
+ * The developer screens mirror a typical production setup (React Navigation native-stack, a FlatList,
  * persisted seen state) and exercises one behaviour per tour: auto-start,
  * auto-scroll inside a FlatList, a tour that moves between screens, a step whose
  * target is missing, and two screens that both have a target named "title".
@@ -40,8 +44,14 @@ import {
 } from 'rn-smart-tour';
 import type { Checklist, StorageAdapter, Tour, TourEvent } from 'rn-smart-tour';
 import { NavigationTourScope } from 'rn-smart-tour/react-navigation';
+import {
+  SHOWCASE_CHECKLISTS,
+  SHOWCASE_TOURS,
+  ShowcaseScreen,
+} from './Showcase';
 
 type RootStack = {
+  Showcase: undefined;
   Home: undefined;
   Details: undefined;
   Dashboard: undefined;
@@ -51,6 +61,7 @@ const Stack = createNativeStackNavigator<RootStack>();
 const navigationRef = createNavigationContainerRef<RootStack>();
 
 const TOURS: Record<string, Tour> = {
+  ...SHOWCASE_TOURS,
   welcome: {
     id: 'welcome',
     autoStart: true,
@@ -213,6 +224,7 @@ const TOURS: Record<string, Tour> = {
 
 /** A checklist: each item opens a tour and is ticked off when that tour is completed. */
 const CHECKLISTS: Record<string, Checklist> = {
+  ...SHOWCASE_CHECKLISTS,
   demos: {
     id: 'demos',
     title: 'Try the demos',
@@ -574,6 +586,10 @@ const UserSwitch = () => {
 };
 const renderUserSwitch = () => <UserSwitch />;
 
+const Showcase = () => (
+  <ShowcaseScreen onOpenDemos={() => navigationRef.navigate('Home')} />
+);
+
 /** Analytics: an app would send these to its backend (see "Analytics" in the README). */
 const COMMON_EVENT_FIELDS = [
   'type',
@@ -611,6 +627,11 @@ export default function App() {
         >
           <NavigationContainer ref={navigationRef}>
             <Stack.Navigator screenOptions={{ headerRight: renderUserSwitch }}>
+              <Stack.Screen
+                name="Showcase"
+                component={Showcase}
+                options={{ headerShown: false }}
+              />
               <Stack.Screen name="Home" component={HomeScreen} />
               <Stack.Screen name="Details" component={DetailsScreen} />
               <Stack.Screen name="Dashboard" component={DashboardScreen} />
